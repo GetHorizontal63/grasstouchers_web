@@ -206,6 +206,7 @@
                         <li><span>Closest game</span><b>${games.length ? GT.pts(Math.min(...games.map(g => Math.abs(g.hs - g.aws)))) : '-'}</b></li></ul>
                     </div><a class="card-link" href="${url('pages/stories/features.html')}">League records</a></div>
             </div>
+            <section class="an-section" id="season-accolades"></section>
             ${feature ? `<section class="game-band">
                 <div class="band-label"><span class="pill ${feature.live ? 'pill-accent' : 'pill-dark'}">${feature.live ? 'Live · game of the week' : 'Game of the week'}</span>${esc(GT.periodLabel(feature.period, feature.week))}${d ? ' · ' + GT.fmtDate(d) : ''}</div>
                 <div class="scoreboard">
@@ -232,10 +233,88 @@
             <section class="an-section" id="season-quads"></section>
             <section class="an-section" id="season-groups"></section></div>`;
         bindSeason();
+        seasonAccolades();
         seasonStream();
         seasonNfl();
         seasonQuads();
         seasonGroups();
+    }
+
+    // The season's accolades: the champion's feature panel with 2nd, 3rd and last beside it, then the regular-season awards
+    // in four fixed tiles. Final standings (champion, 2nd, 3rd, last) come from the final
+    // placements; the regular-season awards from the accolades table, where the regular season champion is stored as
+    // 'In-Season Champion' (the name the manager pages use). Rules the stored awards follow (checked against 2019-2025):
+    // Regular Season Champion = most wins, then points for; Division Champion = top of the division on the league
+    // tiebreak; All-Play Champion = best all-play record over every week played. Anything not decided yet shows as such.
+    async function seasonAccolades() {
+        const host = document.getElementById('season-accolades');
+        if (!host) return;
+        const rows = await GT.query(`SELECT a.award, o.display_name AS name FROM accolades a JOIN owners o ON o.owner_id = a.owner_id
+                                     WHERE a.season = $s ORDER BY a.accolade_id`, { $s: season });
+        const nameOf = id => (b.byId[id] || {}).name || '';
+        const placed = Object.entries(b.finish).filter(([k]) => k.startsWith(`${season}-`)).map(([k, p]) => ({ id: k.split('-')[1], p }));
+        const place = n => { const x = placed.find(r => r.p === n); return x ? nameOf(x.id) : null; };
+        const lastPlace = placed.length ? Math.max(...placed.map(r => r.p)) : 0;
+        const rec = name => picture.standings.find(r => r.owner === name);
+        const wl = r => r ? `${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}` : '';
+        // all-play over every week played (regular season and playoffs): each score against every other score that week
+        const byWeek = {};
+        games.filter(g => g.hs != null && g.aws != null).forEach(g => { (byWeek[g.week] = byWeek[g.week] || []).push([g.home, g.hs], [g.away, g.aws]); });
+        const allPlay = name => { let w = 0, n = 0;
+            Object.values(byWeek).forEach(list => list.filter(([o]) => o === name).forEach(([, f]) => {
+                list.forEach(([o, v]) => { if (o !== name) { n++; w += v < f ? 1 : v === f ? 0.5 : 0; } }); }));
+            return { w, l: n - w, pct: n ? w / n : 0 }; };
+        const award = k => rows.filter(r => r.award === k).map(r => r.name);
+        const team = n => GT.teamName(b, n, season);
+        const pf = n => GT.pts((rec(n) || {}).pointsFor || 0);
+        const LATER = 'Decided in the playoffs', REG = 'Decided after the regular season';
+
+        // the champion: a feature panel in the manager pages' gold, dressed like the BCS title-game halves (grain,
+        // vignette, a giant watermark logo, the team name in big condensed type)
+        const champ = place(1);
+        const hero = champ
+            ? `<a class="acc-champ" href="${mUrl(champ)}"><img class="acc-champ-wm" src="${GT.logo(champ)}" alt="">
+                   <span class="acc-champ-tag">${season} Champion</span><div class="acc-champ-logo"><img src="${GT.logo(champ)}" alt=""></div>
+                   <div class="acc-champ-name"><span class="acc-champ-chip">1st</span><b>${esc(team(champ))}</b><span class="acc-champ-who">${esc(champ)} · ${wl(rec(champ))}</span></div></a>`
+            : `<div class="acc-champ acc-champ-tbd"><span class="acc-champ-wm acc-champ-q">?</span>
+                   <span class="acc-champ-tag">${season} Champion</span>
+                   <div class="acc-champ-name"><span class="acc-champ-chip">1st</span><b>To be decided</b><span class="acc-champ-who">${LATER}</span></div></div>`;
+        // 2nd, 3rd and last beside it: the place on a block in the manager pages' silver, bronze and last-place red
+        const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+        const placeRow = (n, cls, label) => { const who = n ? place(n) : null;
+            return `<${who ? `a href="${mUrl(who)}"` : 'div'} class="acc-place ${cls}${who ? '' : ' acc-tbd'}"><div class="acc-place-n">${n ? ordinal(n) : '-'}</div>
+                <div class="acc-place-logo">${who ? `<img src="${GT.logo(who)}" alt="">` : '<span>?</span>'}</div>
+                <div class="acc-place-who"><small>${label}</small><b>${esc(who || 'To be decided')}</b><em>${esc(who ? `${team(who)} · ${wl(rec(who))}` : LATER)}</em></div></${who ? 'a' : 'div'}>`; };
+        const stack = placeRow(2, 'acc-silver', '2nd Place') + placeRow(3, 'acc-bronze', '3rd Place') + placeRow(lastPlace || picture.standings.length, 'acc-last', 'Last Place');
+
+        // the regular-season awards: four fixed tiles in the neutral award-chip style of the manager pages, each with the
+        // chip, the winner, and the number that won it
+        const awardTile = (chip, label, name, value, sub) => name
+            ? `<a class="acc-award" href="${mUrl(name)}"><img class="acc-award-wm" src="${GT.logo(name)}" alt="">
+                   <div class="acc-award-top"><span class="aw-chip">${chip}</span><span>${label}</span></div>
+                   <div class="acc-award-who"><img src="${GT.logo(name)}" alt=""><b>${esc(name)}</b></div>
+                   <div class="acc-award-v"><b>${value}</b><span>${esc(sub)}</span></div></a>`
+            : `<div class="acc-award acc-tbd"><div class="acc-award-top"><span class="aw-chip">${chip}</span><span>${label}</span></div>
+                   <div class="acc-award-who"><span class="acc-award-q">?</span><b>To be decided</b></div>
+                   <div class="acc-award-v"><span>${REG}</span></div></div>`;
+        const isc = award('In-Season Champion')[0], pts = award('Points Champion')[0], ap = award('All-Play Champion')[0];
+        const apr = ap ? allPlay(ap) : null;
+        const fmt = x => String(Math.round(x * 10) / 10);
+        // every division champion shares the fourth tile: one line each (two divisions or fewer), 2 x 2 for three or four
+        const divChamps = award('Division Champion');
+        const divOf = n => b.division[`${season}-${(b.byName[n.toLowerCase()] || {}).id}`] || '';
+        const divTile = divChamps.length
+            ? `<div class="acc-award acc-divs"><div class="acc-award-top"><span class="aw-chip">DIV</span><span>Division Champion${divChamps.length > 1 ? 's' : ''}</span></div>
+                   <div class="acc-divlist${divChamps.length > 2 ? ' acc-divlist-2' : ''}">${divChamps.map(n => `<a href="${mUrl(n)}" title="${esc(`${divOf(n)} · ${wl(rec(n))}`)}">
+                       <img src="${GT.logo(n)}" alt=""><span><b>${esc(n)}</b>${divChamps.length > 2 ? '' : `<em>${esc(`${divOf(n)} · ${wl(rec(n))}`)}</em>`}</span></a>`).join('')}</div></div>`
+            : awardTile('DIV', 'Division Champions', null);
+        const awards = [awardTile('ISC', 'Regular Season Champion', isc, isc ? wl(rec(isc)) : '', isc ? `${pf(isc)} PF · best record` : ''),
+                        awardTile('PTS', 'Points Champion', pts, pts ? pf(pts) : '', 'regular-season points'),
+                        awardTile('AP', 'All-Play Champion', ap, apr ? apr.pct.toFixed(3).replace(/^0/, '') : '', apr ? `${fmt(apr.w)}-${fmt(apr.l)} against the whole league` : ''),
+                        divTile];
+        host.innerHTML = `<div class="panel-head"><div><div class="eyebrow">${season} season · ${champ ? 'final' : 'in progress'}</div><h2 class="section-title">Season Accolades</h2></div></div>
+            <div class="acc-hero">${hero}<div class="acc-stack">${stack}</div></div>
+            <div class="acc-label">Regular season awards</div><div class="acc-awards">${awards.join('')}</div>`;
     }
 
     // managers ranked by position group over the regular season's finished weeks (starters by the player's position,

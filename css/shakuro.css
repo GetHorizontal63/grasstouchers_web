@@ -2549,3 +2549,97 @@ a.ap-row:hover{background:var(--hover)}
 .ov-cards .kv-cols li.head{height:22px;padding:0}
 .ov-cards .kv-cols li:not(.head){height:31px;padding:0}
 .ov-cards .pick-list li.mini-head > span:nth-child(3){text-align:left}   /* Pos values sit left in their column */
+/* Season Overview: Season Accolades. Fixed geometry in every season: the champion's feature panel (gold, dressed like
+   the BCS title-game halves) with 2nd / 3rd / last stacked beside it, then four regular-season award tiles. Colours are
+   the manager pages' award colours: gold, silver, bronze, last-place red; the regular-season awards stay neutral. */
+.acc-hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;height:336px}
+.acc-champ{position:relative;overflow:hidden;display:block;height:336px;color:#fff;
+    background:radial-gradient(ellipse at 62% 40%,transparent 28%,rgba(0,0,0,.34) 100%),linear-gradient(160deg,#c9a432 0%,#9b7b1c 42%,#5e4a0d 100%)}
+.acc-champ::before{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.5 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 2px,transparent 2px 10px);opacity:.6;mix-blend-mode:overlay;pointer-events:none;z-index:1}
+.acc-champ::after{content:"";position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(transparent,rgba(0,0,0,.45));pointer-events:none}
+.acc-champ-wm{position:absolute;top:50%;left:58%;width:430px;height:430px;transform:translate(-50%,-50%) rotate(-8deg);object-fit:contain;opacity:.1;filter:grayscale(1) brightness(2.4) contrast(1.2);pointer-events:none}
+.acc-champ-q{display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:380px;line-height:1;color:#fff;filter:none}
+.acc-champ-tag{position:absolute;top:22px;left:26px;z-index:3;font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.14em;text-transform:uppercase;text-shadow:0 2px 6px rgba(0,0,0,.3)}
+.acc-champ-logo{position:absolute;top:26px;right:26px;z-index:3;width:150px;height:150px;display:grid;place-items:center;padding:10px;background:rgba(255,255,255,.92);box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.acc-champ-logo img{max-width:100%;max-height:100%}
+.acc-champ-name{position:absolute;left:26px;right:26px;bottom:24px;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.acc-champ-chip{font-size:14px;font-weight:800;line-height:24px;height:24px;padding:0 9px;background:rgba(0,0,0,.55);border-radius:2px;text-transform:uppercase;letter-spacing:.06em}
+.acc-champ-name b{display:block;max-width:100%;font-family:var(--display);font-weight:800;font-size:52px;line-height:56px;height:56px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:clip;text-shadow:0 3px 12px rgba(0,0,0,.4)}
+.acc-champ-who{font-size:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.92;white-space:nowrap}
+a.acc-champ:hover .acc-champ-logo{transform:scale(1.03)}
+.acc-champ-logo{transition:transform .2s ease}
+.acc-stack{display:grid;grid-template-rows:repeat(3,104px);gap:12px}
+.acc-place{display:grid;grid-template-columns:96px 64px minmax(0,1fr);gap:16px;align-items:center;height:104px;padding-right:18px;background:var(--surface);border:1px solid var(--line);color:var(--ink);min-width:0}
+a.acc-place:hover{background:var(--hover)}
+.acc-place-n{height:100%;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:40px;line-height:1;text-transform:uppercase;color:#1a1a1a}
+.acc-silver .acc-place-n{background:linear-gradient(160deg,#dcdfe2,#a6abb0)}
+.acc-bronze .acc-place-n{background:linear-gradient(160deg,#dc9152,#ad6827)}
+.acc-last .acc-place-n{background:linear-gradient(160deg,#e0362c,#a81d16);color:#000}
+.acc-place.acc-tbd .acc-place-n{opacity:.55}
+.acc-place-logo{width:64px;height:64px;display:grid;place-items:center;padding:4px;background:var(--surface);border:1px solid var(--line)}
+.acc-place-logo img{max-width:100%;max-height:100%}
+.acc-place-logo span,.acc-award-q{font-family:var(--display);font-weight:800;font-size:30px;color:var(--muted)}
+.acc-place-who{min-width:0}
+.acc-place-who small,.acc-place-who b,.acc-place-who em{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-place-who small{font-size:9.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+.acc-place-who b{font-family:var(--display);font-weight:800;font-size:30px;line-height:1.1;text-transform:uppercase}
+.acc-place-who em{font-style:normal;font-size:12px;color:var(--muted)}
+.acc-tbd .acc-place-who b,.acc-tbd .acc-award-who b{color:var(--muted)}
+.acc-label{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:26px 0 10px}
+.acc-awards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.acc-award{position:relative;overflow:hidden;display:flex;flex-direction:column;height:176px;padding:16px 18px;background:var(--surface);border:1px solid var(--line);color:var(--ink);min-width:0}
+a.acc-award:hover{background:var(--hover)}
+.acc-award > *{position:relative}
+.acc-award .acc-award-wm{position:absolute;right:-34px;bottom:-34px;width:150px;height:150px;object-fit:contain;opacity:.07;filter:grayscale(1);pointer-events:none}
+.acc-award-top{display:flex;align-items:center;gap:8px;height:18px;min-width:0}
+.acc-award-top .aw-chip{cursor:inherit;flex:none}
+.acc-award-top > span:last-child{font-size:9.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-award-who{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;height:40px;margin-top:16px}
+.acc-award-who img{width:36px;height:36px;object-fit:contain;border:1px solid var(--line);background:var(--surface);padding:2px}
+.acc-award-who .acc-award-q{width:36px;text-align:center}
+.acc-award-who b{font-family:var(--display);font-weight:800;font-size:30px;line-height:1;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-award-v{margin-top:auto;min-width:0}
+.acc-award-v b{display:block;font-family:var(--display);font-weight:800;font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
+.acc-award-v span{display:block;margin-top:4px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-divlist{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:16px}
+.acc-divlist.acc-divlist-2{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.acc-divlist a{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;height:40px;color:var(--ink);min-width:0}
+.acc-divlist-2 a{grid-template-columns:28px minmax(0,1fr);gap:7px;height:36px}
+.acc-divlist img{width:36px;height:36px;object-fit:contain;border:1px solid var(--line);background:var(--surface);padding:2px}
+.acc-divlist-2 img{width:28px;height:28px}
+.acc-divlist span{min-width:0}
+.acc-divlist b,.acc-divlist em{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-divlist b{font-family:var(--display);font-weight:800;font-size:24px;line-height:1.05;text-transform:uppercase}
+.acc-divlist-2 b{font-size:20px}
+.acc-divlist em{font-style:normal;font-size:11px;color:var(--muted)}
+.acc-divlist a:hover b{color:var(--accent)}
+@media (max-width:900px){
+    .acc-hero{grid-template-columns:minmax(0,1fr);height:auto}
+    .acc-champ{height:300px}
+    .acc-champ-logo{width:120px;height:120px}
+    .acc-champ-name b{font-size:42px;line-height:46px;height:46px}
+    .acc-stack{grid-template-rows:repeat(3,92px)}
+    .acc-place{height:92px;grid-template-columns:84px 56px minmax(0,1fr);gap:14px}
+    .acc-place-logo{width:56px;height:56px}
+    .acc-awards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+    .acc-champ{height:250px}
+    .acc-champ-tag{top:16px;left:16px;font-size:15px}
+    .acc-champ-logo{top:16px;right:16px;width:84px;height:84px;padding:6px}
+    .acc-champ-name{left:16px;right:16px;bottom:16px}
+    .acc-champ-name b{font-size:30px;line-height:34px;height:34px}
+    .acc-champ-who{font-size:12px}
+    .acc-champ-wm{width:300px;height:300px}
+    .acc-champ-q{font-size:260px}
+    .acc-stack{grid-template-rows:repeat(3,76px);gap:8px}
+    .acc-place{height:76px;grid-template-columns:64px 44px minmax(0,1fr);gap:10px;padding-right:12px}
+    .acc-place-n{font-size:28px}
+    .acc-place-logo{width:44px;height:44px;padding:3px}
+    .acc-place-who b{font-size:22px}
+    .acc-place-who em{font-size:11px}
+    .acc-awards{grid-template-columns:minmax(0,1fr);gap:8px}
+    .acc-award{height:160px;padding:14px 16px}
+    .acc-award-who{margin-top:12px}
+    .acc-award-v b{font-size:32px}
+}
