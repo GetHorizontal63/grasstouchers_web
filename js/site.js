@@ -50,9 +50,10 @@
             // tab: the shorter name in the sub header's tab row (keeps the row on one screen width); the menu keeps label
             { key: 'playoff-bracket', label: 'Playoff Bracket', tab: 'Bracket', href: 'pages/past-seasons/playoff-bracket.html' },
             { key: 'managers', label: 'Managers', href: 'pages/past-seasons/managers.html' },
-            { key: 'transactions', label: 'Transactions', href: 'pages/past-seasons/transactions.html' },   // trades + free agency
+            { key: 'transactions', label: 'Transactions', tab: 'Moves', href: 'pages/past-seasons/transactions.html' },   // trades + free agency
             { key: 'draft', label: 'Draft Grades', tab: 'Draft', href: 'pages/past-seasons/draft.html' },
             { key: 'all-pro', label: 'All-Pro Teams', tab: 'All-Pro', href: 'pages/past-seasons/all-pro.html' },
+            { key: 'wrapped', label: 'Season Wrapped', tab: 'Wrapped', href: 'pages/past-seasons/wrapped.html' },   // per-team story recap (regular / full season)
             { key: 'h2h', label: 'Head-to-Head Matrix', href: 'pages/past-seasons/h2h.html', menuOnly: true },   // cross-season: tab only on All Seasons
             { key: 'moments', label: 'Historic League Moments', href: 'pages/past-seasons/moments.html', menuOnly: true }   // cross-season: tab only on All Seasons
         ] }
