@@ -753,6 +753,11 @@ img[src$="nfl-logos/nyj.png"]{filter:brightness(0) saturate(100%) invert(24%) se
 
 @media (max-width:1020px){ .rb-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:760px){ .rb-grid{grid-template-columns:1fr} .ro-key{margin-left:0} }
+/* Postseason records: bracket and round toggles, fixed widths so the row never shifts when labels change */
+.rb-post-ctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.rb-post-b{width:300px}
+.rb-post-r{width:680px}
+@media (max-width:760px){ .rb-post-b,.rb-post-r{width:100%} .seg.seg-eq.rb-post-r{grid-auto-flow:row;grid-template-columns:1fr 1fr;height:auto} .rb-post-r button{height:var(--ctl-h)} }
 
 .an-plot{position:relative;height:76px;margin:6px 10px 0}
 .an-plot>span{position:absolute;transform:translateX(-50%)}

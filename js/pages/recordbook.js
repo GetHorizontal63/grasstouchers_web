@@ -75,6 +75,8 @@
     };
 
     let leagueScoreData = [];
+    let metricsPromise = null;
+    const rosterMetrics = () => metricsPromise || (metricsPromise = RosterMetrics.load());
 
     // ================================================================== calculations (unchanged from record-book.js)
     function processLeagueRecords() {
@@ -624,7 +626,7 @@
     const LINEUP_NOTE = 'FP+ is the points the starters scored divided by their projected points (100 = right on projection). Efficiency is the points they scored divided by what the best lineup on the roster would have scored, swapping in only bench players who beat a same-position starter. Both are pooled over regular-season weeks; completed seasons only.';
     async function calculateLineupRecords() {
         try {
-            const [completedRows, metrics] = await Promise.all([LeagueDb.query('SELECT DISTINCT season FROM final_placements'), RosterMetrics.load()]);
+            const [completedRows, metrics] = await Promise.all([LeagueDb.query('SELECT DISTINCT season FROM final_placements'), rosterMetrics()]);
             const completed = new Set(completedRows.map(r => r.season));
             const career = new Map(), seasonal = new Map();
             const add = (map, key, label, m) => { const e = map.get(key) || { label, weeks: [], seasons: new Set() }; e.weeks.push(m); map.set(key, e); return e; };
@@ -758,10 +760,138 @@
         }
     }
 
+    // ------------------------------------------------------------------ Postseason (career, in-the-hunt games only)
+    // Games come from bracket_history: the Championship ("Playoffs"), Gulag and (2026 on) Play-In brackets, so
+    // consolation and placement games are never counted. Rounds count back from each bracket's final: the last
+    // round is the Championship Game / Chumpionship, then the semifinal, then the quarterfinal. A bye (2021 Gulag)
+    // is an appearance in the round it skipped (the league scores it as a first-round loss) but adds no game.
+    const POST_BRACKETS = [['playoffs', 'Playoffs', 'championship'], ['playin', 'Play-In', 'play_in'], ['gulag', 'Gulag', 'elimination']];
+    const POST_ROUNDS = [['all', 'All Rounds'], ['qf', 'Quarterfinal'], ['sf', 'Semifinal'], ['final', 'Championship Game']];
+    const POST_MIN = { all: 3, qf: 2, sf: 2, final: 1, playinAll: 1 };
+    const POST_NOTE = 'Only games in the hunt: the Playoffs (Championship bracket), the Play-In (2026 on) and the Gulag. Consolation and placement games are left out. Gulag games count as played: a win is outscoring the opponent. Efficiency = points scored / the best lineup the roster allowed. A bye counts as an appearance but adds no game. A season counts once its final placements are set.';
+    const POST_CARDS = [
+        ['apps', 'Appearances'], ['wins', 'Most Wins'], ['winpctBest', 'Best Win %'], ['winpctWorst', 'Worst Win %'],
+        ['pts', 'Most Points'], ['ppg', 'Best PPG'], ['effBest', 'Best Efficiency'], ['effWorst', 'Worst Efficiency'],
+        ['pdBest', 'Best Point Diff'], ['pdWorst', 'Worst Point Diff'], ['pdgBest', 'Best PD / Game'], ['pdgWorst', 'Worst PD / Game']];
+    const postView = { b: 'playoffs', r: 'all' };
+    const postKey = (b, r, m) => `post|${b}|${r}|${m}`;
+    const postMin = (b, r) => b === 'playin' ? POST_MIN.playinAll : POST_MIN[r];
+    const postSub = (b, r, m) => {
+        const n = postMin(b, r), min = `min ${n} game${n === 1 ? '' : 's'}`;
+        return {
+            apps: r === 'all' ? `Seasons in the ${b === 'playoffs' ? 'playoffs' : b === 'gulag' ? 'Gulag' : 'play-in'}` : 'Times reaching this round',
+            wins: 'Games won', winpctBest: `Win % · ${min}`, winpctWorst: `Win % · ${min}`, pts: 'Points scored',
+            ppg: `Points per game · ${min}`, effBest: `Points / best lineup · ${min}`, effWorst: `Points / best lineup · ${min}`,
+            pdBest: 'Points for minus points against', pdWorst: 'Points for minus points against',
+            pdgBest: `Point diff per game · ${min}`, pdgWorst: `Point diff per game · ${min}`
+        }[m];
+    };
+    async function calculatePostseasonRecords() {
+        try {
+            const [rows, metrics] = await Promise.all([LeagueDb.query(`
+                SELECT bh.season, pb.bracket_type AS type, bh.bracket_id AS bracketId, bh.round_number AS round, m.week,
+                       o.display_name AS owner, s.team_score AS pf, s.opponent_score AS pa
+                FROM bracket_history bh JOIN playoff_brackets pb ON pb.bracket_id = bh.bracket_id
+                JOIN matchups m ON m.game_id = bh.game_id JOIN matchup_team_stats s ON s.game_id = bh.game_id
+                JOIN owners o ON o.owner_id = s.owner_id
+                WHERE s.team_score IS NOT NULL AND s.opponent_score IS NOT NULL`), rosterMetrics()]);
+            const bOf = Object.fromEntries(POST_BRACKETS.map(([k, , t]) => [t, k]));
+            const lastRound = new Map();
+            rows.forEach(g => lastRound.set(g.bracketId, Math.max(lastRound.get(g.bracketId) || 0, g.round)));
+            const roundOf = g => {
+                if (bOf[g.type] === 'playin') return null;
+                const back = lastRound.get(g.bracketId) - g.round;
+                return back === 0 ? 'final' : back === 1 ? 'sf' : back === 2 ? 'qf' : null;
+            };
+            // appearances per bracket-season and round: who played, plus anyone who reached a later round without playing this one
+            const seen = new Map();   // `${b}|${r}` -> Map(owner -> Set(season))
+            const mark = (b, r, owner, season) => {
+                const k = `${b}|${r}`; if (!seen.has(k)) seen.set(k, new Map());
+                const m = seen.get(k); if (!m.has(owner)) m.set(owner, new Set()); m.get(owner).add(season);
+            };
+            const games = new Map();   // `${b}|${r}` -> Map(owner -> game list)
+            const addGame = (b, r, g) => {
+                const k = `${b}|${r}`; if (!games.has(k)) games.set(k, new Map());
+                const m = games.get(k); if (!m.has(g.owner)) m.set(g.owner, []); m.get(g.owner).push(g);
+            };
+            rows.forEach(g => {
+                const b = bOf[g.type]; if (!b) return;
+                const r = roundOf(g);
+                addGame(b, 'all', g); mark(b, 'all', g.owner, g.season);
+                if (r) { addGame(b, r, g); mark(b, r, g.owner, g.season); }
+            });
+            // bye credit: reaching the semifinal means the quarterfinal was reached too, and so on
+            ['playoffs', 'gulag'].forEach(b => [['sf', 'qf'], ['final', 'sf']].reverse().forEach(([later, earlier]) => {
+                (seen.get(`${b}|${later}`) || new Map()).forEach((seasons, owner) => seasons.forEach(s => mark(b, earlier, owner, s)));
+            }));
+            const pctTxt = v => v >= 1 ? '1.000' : v.toFixed(3).replace(/^0(?=\.)/, '');
+            const sg = v => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+            // ties: the better value first, then more games, then more points
+            const top = (list, better) => list.filter(x => x.raw != null && !Number.isNaN(x.raw))
+                .sort((a, b) => (better === 'high' ? b.raw - a.raw : a.raw - b.raw) || b.g - a.g || b.pf - a.pf).slice(0, 3);
+            POST_BRACKETS.forEach(([b]) => ['all', 'qf', 'sf', 'final'].forEach(r => {
+                const K = m => postKey(b, r, m), min = postMin(b, r);
+                const apps = [...(seen.get(`${b}|${r}`) || new Map()).entries()];
+                const gm = games.get(`${b}|${r}`) || new Map();
+                const stat = owner => {
+                    const l = gm.get(owner) || [];
+                    const pf = l.reduce((t, g) => t + g.pf, 0), pa = l.reduce((t, g) => t + g.pa, 0);
+                    const w = l.filter(g => g.pf > g.pa).length, ties = l.filter(g => g.pf === g.pa).length;
+                    const eff = RosterMetrics.pool(l.map(g => metrics.get(`${g.owner}|${g.season}|${g.week}`))).eff;
+                    return { g: l.length, w, pf, pd: pf - pa, pct: l.length ? (w + ties / 2) / l.length : null, eff };
+                };
+                const all = apps.map(([owner, seasons]) => ({ owner, apps: seasons.size, ...stat(owner) }));
+                const q = all.filter(x => x.g >= min);
+                const row = (x, raw, value) => ({ team: x.owner, raw, value, g: x.g, pf: x.pf });
+                updateRecord(K('apps'), top(all.map(x => ({ ...row(x, x.apps, String(x.apps)), g: x.w })), 'high'));
+                updateRecord(K('wins'), top(all.map(x => row(x, x.w, String(x.w))), 'high'));
+                const pct = q.map(x => row(x, x.pct, pctTxt(x.pct)));
+                updateRecord(K('winpctBest'), top(pct, 'high'));
+                updateRecord(K('winpctWorst'), top(pct, 'low'));
+                updateRecord(K('pts'), top(all.filter(x => x.g).map(x => row(x, x.pf, x.pf.toFixed(1))), 'high'));
+                updateRecord(K('ppg'), top(q.map(x => row(x, x.pf / x.g, (x.pf / x.g).toFixed(1))), 'high'));
+                const eff = q.filter(x => x.eff != null).map(x => row(x, x.eff, `${x.eff.toFixed(1)}%`));
+                updateRecord(K('effBest'), top(eff, 'high'));
+                updateRecord(K('effWorst'), top(eff, 'low'));
+                const pd = all.filter(x => x.g).map(x => row(x, x.pd, sg(x.pd)));
+                updateRecord(K('pdBest'), top(pd, 'high'));
+                updateRecord(K('pdWorst'), top(pd, 'low'));
+                const pdg = q.map(x => row(x, x.pd / x.g, sg(x.pd / x.g)));
+                updateRecord(K('pdgBest'), top(pdg, 'high'));
+                updateRecord(K('pdgWorst'), top(pdg, 'low'));
+            }));
+            addRecordCategoryAfter('league-records', 'Champs and Chumps', 'Postseason', [], POST_NOTE);
+            CATEGORIES['league-records'].find(c => c.title === 'Postseason').post = true;
+        } catch (error) {
+            console.error('Error calculating postseason records:', error);
+        }
+    }
+    const postCards = () => POST_CARDS.map(([m, title]) => ({ key: postKey(postView.b, postView.r, m), title, subtitle: postSub(postView.b, postView.r, m) }));
+    const postControls = () => `<div class="rb-post-ctl">
+        <span class="seg seg-eq rb-post-b">${POST_BRACKETS.map(([k, label]) => `<button data-b="${k}" class="${postView.b === k ? 'on' : ''}">${label}</button>`).join('')}</span>
+        <span class="seg seg-eq rb-post-r">${POST_ROUNDS.map(([k, label]) => `<button data-r="${k}" class="${postView.r === k ? 'on' : ''}"
+            ${postView.b === 'playin' && k !== 'all' ? 'disabled' : ''}>${k === 'final' && postView.b === 'gulag' ? 'Chumpionship' : label}</button>`).join('')}</span></div>`;
+    function hookPostseason() {
+        const sec = document.getElementById('rb-post');
+        if (!sec) return;
+        const draw = () => {
+            sec.querySelector('.rb-post-ctl').outerHTML = postControls();
+            sec.querySelector('.rb-grid').innerHTML = postCards().map(recordCard).join('');
+        };
+        sec.addEventListener('click', e => {
+            const btn = e.target.closest('button');
+            if (!btn || btn.disabled) return;
+            if (btn.dataset.b) { postView.b = btn.dataset.b; if (postView.b === 'playin') postView.r = 'all'; }
+            else if (btn.dataset.r) postView.r = btn.dataset.r;
+            else return;
+            draw();
+        });
+    }
+
     // ================================================================== rendering
     // the record holder's logo: the manager name at the start of the label ("Gabe (2021)", "Jack vs Blake", ...)
     const ownerOf = label => String(label || '').split(/[\s(]/)[0];
-    const GPA_KEY = /Gpa/;
+    const GPA_KEY = /Gpa|winpct/i;
     // decimals: under 100 (one or two digits before the point) show hundredths (xx.xx); 100 and up keep one decimal.
     // The unrounded value is used when the record has one, so the second decimal is real. Whole numbers stay whole.
     const shown = (key, v, raw) => {
@@ -793,9 +923,10 @@
     };
     function renderRecords(tab) {
         content.innerHTML = `<div class="wrap page-pad">${CATEGORIES[tab].map(cat => `
-            <section class="rb-category">
+            <section class="rb-category"${cat.post ? ' id="rb-post"' : ''}>
                 <div class="eyebrow">${esc(TAB_LABEL[tab])}</div><h2 class="rb-cat-title">${esc(cat.title)}</h2>
-                <div class="rb-grid">${cat.cards.map(recordCard).join('')}</div>
+                ${cat.post ? postControls() : ''}
+                <div class="rb-grid">${(cat.post ? postCards() : cat.cards).map(recordCard).join('')}</div>
                 ${cat.note ? `<p class="rb-note">${esc(cat.note)}</p>` : ''}
             </section>`).join('')}</div>`;
     }
@@ -1152,12 +1283,14 @@
         } else {
             leagueScoreData = await LeagueDb.scoreRows();
             processLeagueRecords();
+            if (page === 'league-records') await calculatePostseasonRecords();
             if (page === 'single-season') await calculatePlayerRecords();
             if (page === 'single-game') await calculatePositionalAndBenchRecords();
             if (page !== 'single-game') { await calculateTransactionAndLuckRecords(); await calculateLineupRecords(); }
             await calculateFbsRecords(page);
             await calculateGroupRecords(page);
             renderRecords(page);
+            hookPostseason();
         }
     } catch (error) {
         console.error('Record book error:', error);
