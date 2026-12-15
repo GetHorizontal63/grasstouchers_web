@@ -30,6 +30,7 @@
             { key: 'league-records', label: 'League Records', href: 'pages/recordbook/league-records.html' },
             { key: 'single-season', label: 'Single Season', href: 'pages/recordbook/single-season.html' },
             { key: 'single-game', label: 'Single Game', href: 'pages/recordbook/single-game.html' },
+            { key: '200-club', label: '200 Club', href: 'pages/recordbook/200-club.html' },
             { key: 'record-vs-playoffs', label: 'Record vs. Playoffs', href: 'pages/recordbook/record-vs-playoffs.html' },
             { key: 'scorigami', label: 'Scorigami', href: 'pages/recordbook/scorigami.html' },
             { key: 'cumulative', label: 'Cumulative Points', href: 'pages/recordbook/cumulative.html' }

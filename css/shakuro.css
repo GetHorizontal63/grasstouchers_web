@@ -981,6 +981,10 @@ a.wm-chip:hover{background:var(--accent);color:var(--on-accent)}
 .tr-pl li.hd{font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-top:0;height:20px}
 .tr-foot{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);height:30px;align-items:center;white-space:nowrap;overflow:hidden}
 .tr-foot b{color:var(--ink)}
+.tr-post{display:flex;flex-direction:column;justify-content:center;gap:2px;height:44px;margin-top:4px;padding-top:4px;border-top:1px solid var(--hair);font-size:11px;line-height:1.3;color:var(--muted)}   /* postseason impact */
+.tr-post b{color:var(--ink);white-space:nowrap}
+.tr-post.decided{color:var(--ink-2)}
+.tr-post.decided span::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:1px}
 .mv-list{list-style:none}
 .mv-list li{display:grid;grid-template-columns:24px minmax(0,1fr) 64px 30px;gap:10px;align-items:center;height:46px;border-top:1px solid var(--hair);font-size:12px}
 .mv-list li:first-child{border-top:0}
@@ -2892,3 +2896,96 @@ a.acc-award:hover{background:var(--hover)}
 .wr-fit{display:inline-block}
 /* a table whose header wraps goes uniform: every column the same width (rows are equalised in fitText) */
 .wr-cmp.wr-even th,.wr-cmp.wr-even td,.wr-cmp.wr-even th:first-child,.wr-cmp.wr-even td:first-child{width:auto}
+
+/* ---------------------------------------------------------------- Record Book · 200 Club (recordbook.js render200Club)
+   --tc = the manager's favourite NFL team colour. Every block has a fixed height; names wrap, never truncate. */
+.tc-head{display:grid;grid-template-columns:132px minmax(0,1fr);gap:26px;align-items:center;margin-top:34px}
+.tc-badge{width:132px;height:132px;border-radius:50%;display:grid;place-content:center;text-align:center;color:#fff;
+    background:radial-gradient(circle at 35% 30%,#e8c75a,#b38b1d 60%,#6f560f);box-shadow:inset 0 0 0 6px rgba(255,255,255,.25),0 10px 24px rgba(0,0,0,.18)}
+.tc-badge span{font-family:var(--display);font-weight:800;font-size:58px;line-height:.9;text-shadow:0 2px 6px rgba(0,0,0,.3)}
+.tc-badge small{font-size:11px;font-weight:800;letter-spacing:.3em;text-transform:uppercase;padding-left:.3em}
+.tc-tiles{margin-top:24px}
+.tc-tiles .v small{font-size:20px;color:var(--muted)}
+.tc-tiles .stat-tile{height:104px}
+.tc-tiles .stat-tile .s{white-space:normal;line-height:1.3}
+
+.tc-podium{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;height:336px}
+.tc-crown{position:relative;overflow:hidden;display:block;height:336px;color:#fff;
+    background:radial-gradient(ellipse at 62% 40%,transparent 25%,rgba(0,0,0,.42) 100%),linear-gradient(160deg,var(--tc) 0%,color-mix(in srgb,var(--tc) 55%,#000) 100%)}
+.tc-crown::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.06) 0 2px,transparent 2px 11px);pointer-events:none}
+.tc-wm{position:absolute;top:50%;left:62%;width:420px;height:420px;transform:translate(-50%,-50%) rotate(-8deg);object-fit:contain;opacity:.12;filter:grayscale(1) brightness(2.6);pointer-events:none}
+.tc-tag{position:absolute;top:22px;left:26px;z-index:2;color:#fff;font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.14em;text-transform:uppercase}
+.tc-logo{position:absolute;top:24px;right:24px;z-index:2;width:120px;height:120px;display:grid;place-items:center;padding:10px;background:rgba(255,255,255,.94);box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.tc-logo img{max-width:100%;max-height:100%}
+.tc-big{position:absolute;left:22px;top:70px;z-index:2;font-family:var(--display);font-weight:800;font-size:150px;line-height:1;letter-spacing:-.01em;text-shadow:0 6px 24px rgba(0,0,0,.35)}
+.tc-who{position:absolute;left:26px;right:26px;bottom:24px;z-index:2;display:flex;flex-direction:column;gap:4px}
+.tc-who b{font-family:var(--display);font-weight:800;font-size:44px;line-height:1;text-transform:uppercase}
+.tc-who em{font-style:normal;font-size:14px;font-weight:600;opacity:.92}
+a.tc-crown:hover .tc-logo{transform:scale(1.04)}
+.tc-logo{transition:transform .2s ease}
+.tc-stack{display:grid;grid-template-rows:repeat(3,104px);gap:12px}
+.tc-place{display:grid;grid-template-columns:84px 64px minmax(0,1fr);gap:14px;align-items:center;height:104px;padding-right:16px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+a.tc-place:hover{background:var(--hover)}
+.tc-place-n{height:100%;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:36px;color:#1a1a1a}
+.tc-silver .tc-place-n{background:linear-gradient(160deg,#dcdfe2,#a6abb0)}
+.tc-bronze .tc-place-n{background:linear-gradient(160deg,#dc9152,#ad6827)}
+.tc-first .tc-place-n{background:linear-gradient(160deg,#e8c75a,#9b7b1c);font-size:30px}
+.tc-place-logo{width:64px;height:64px;display:grid;place-items:center;padding:4px;border:1px solid var(--line);background:var(--surface)}
+.tc-place-logo img{max-width:100%;max-height:100%}
+.tc-place-who{min-width:0;display:flex;flex-direction:column;gap:2px}
+.tc-place-who small{font-size:9.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+.tc-place-who b{font-family:var(--display);font-weight:800;font-size:26px;line-height:1.05;text-transform:uppercase}
+.tc-place-who em{font-style:normal;font-size:12px;color:var(--muted)}
+
+.tc-wall{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+.tc-member{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;height:156px;padding:14px 8px 10px;text-align:center;
+    background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--tc);color:var(--ink)}
+a.tc-member:hover{background:var(--hover)}
+.tc-m-logo{width:52px;height:52px;display:grid;place-items:center}
+.tc-m-logo img{max-width:100%;max-height:100%}
+.tc-m-n{position:absolute;top:8px;right:8px;font-family:var(--display);font-weight:800;font-size:22px;line-height:1;color:var(--tcd,var(--tc))}
+.tc-member b{font-family:var(--display);font-weight:800;font-size:20px;line-height:1.05;text-transform:uppercase}
+.tc-member small{font-size:10.5px;line-height:1.3;color:var(--muted)}
+.tc-out{border-top-color:var(--line)}
+.tc-out .tc-m-logo{filter:grayscale(1);opacity:.55}
+.tc-out .tc-m-n{color:var(--muted)}
+
+.tc-seasons{display:grid;gap:10px}
+.tc-season{display:grid;grid-template-rows:120px 34px 18px 52px;justify-items:center;height:250px;padding:12px 8px;background:var(--surface);border:1px solid var(--line)}
+.tc-s-bar{position:relative;width:34px;height:120px;background:var(--hair)}
+.tc-s-bar span{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#e8c75a,#b38b1d)}
+.tc-s-n{font-family:var(--display);font-weight:800;font-size:30px;line-height:34px}
+.tc-s-y{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--muted)}
+.tc-s-logos{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:3px;height:52px;padding-top:6px}
+.tc-s-logos img{width:20px;height:20px;object-fit:contain}
+.tc-s-logos i{font-style:normal;font-size:10px;font-weight:800;color:var(--muted);line-height:20px}
+
+.tc-close{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tc-near{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center;height:64px;padding:0 12px;background:var(--surface);border:1px dashed var(--line);border-left:4px solid var(--tc);color:var(--ink)}
+a.tc-near:hover{background:var(--hover)}
+.tc-near img{width:34px;height:34px;object-fit:contain;filter:grayscale(.6)}
+.tc-near b{display:block;font-weight:700;font-size:13px}
+.tc-near small{display:block;font-size:11px;color:var(--muted);line-height:1.3}
+
+.tc-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.tc-card{position:relative;overflow:hidden;display:grid;grid-template-rows:24px 64px 34px;gap:6px;height:156px;padding:12px 16px;
+    background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--tc);color:var(--ink)}
+.tc-card::after{content:"200";position:absolute;right:-6px;bottom:-22px;font-family:var(--display);font-weight:800;font-size:96px;line-height:1;color:var(--tc);opacity:.07;pointer-events:none}
+a.tc-card:hover{background:var(--hover)}
+.tc-c-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tc-rank{font-family:var(--display);font-weight:800;font-size:18px;color:var(--tcd,var(--tc))}
+.tc-when{font-size:9.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);text-align:right}
+.tc-c-mid{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center}
+.tc-c-mid img{width:40px;height:40px;object-fit:contain}
+.tc-c-mid b{font-family:var(--display);font-weight:800;font-size:22px;line-height:1.05;text-transform:uppercase}
+.tc-c-score{font-family:var(--display);font-weight:800;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}
+.tc-c-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--muted);line-height:1.3}
+.tc-chip{flex-shrink:0;display:grid;place-items:center;min-width:22px;height:20px;padding:0 5px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--hair);color:var(--ink-2)}
+.tc-chip.tc-w{background:var(--accent);color:var(--on-accent)}
+.tc-chip.tc-l{background:var(--danger);color:#fff}
+
+@media (max-width:1100px){ .tc-wall{grid-template-columns:repeat(4,minmax(0,1fr))} .tc-cards{grid-template-columns:repeat(3,minmax(0,1fr))} .tc-close{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:900px){ .tc-podium{grid-template-columns:1fr;height:auto} .tc-big{font-size:110px} .tc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tc-seasons{grid-template-columns:repeat(4,minmax(0,1fr)) !important} }
+@media (max-width:600px){ .tc-head{grid-template-columns:1fr} .tc-wall{grid-template-columns:repeat(2,minmax(0,1fr))} .tc-cards,.tc-close{grid-template-columns:1fr}
+    .tc-tiles.stat-tiles.tiles-4{grid-template-columns:repeat(2,minmax(0,1fr))} .tc-tiles .stat-tile{height:132px} .tc-big{font-size:84px;top:64px} .tc-logo{width:84px;height:84px} }

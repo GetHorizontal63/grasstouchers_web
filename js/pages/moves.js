@@ -32,6 +32,7 @@
                          m.owner_id AS oid, m.counterparty_owner_id AS cid, m.weeks_counted AS wc, m.pts_in AS ptsIn, m.pts_out AS ptsOut,
                          m.started_in AS stIn, m.started_out AS stOut, m.net_total AS net, m.net_started AS netSt, m.grade, m.provisional AS prov,
                          m.evidence, m.note, m.real_wins AS rw, m.real_losses AS rl, m.alt_wins AS aw, m.alt_losses AS al, m.real_pd AS rpd, m.alt_pd AS apd,
+                         m.post_games AS pg, m.post_real_wins AS prw, m.post_alt_wins AS paw, m.post_started AS pst, m.post_flips AS pflips,
                          t.type AS txType
                   FROM transaction_moves m LEFT JOIN transactions t ON t.transaction_id = m.transaction_id
                   WHERE m.kind IN ${KINDS}`),
@@ -61,7 +62,9 @@
         const type = m.kind === 'TRADE' ? 'Trade' : m.kind === 'DROP' ? 'Drop' : m.txType === 'WAIVER' ? 'Waiver claim' : 'Free agent';
         return { ...m, ins: pl.in.sort(byRos), outs: pl.out.sort(byRos), elapsed, grade, provGrade, type,
                  mgr: name(m.oid), partner: m.cid ? name(m.cid) : '', gpa: grade ? EX.GPA[grade] : null,
-                 winsAdded: m.rw != null && m.aw != null ? m.rw - m.aw : null };
+                 winsAdded: m.rw != null && m.aw != null ? m.rw - m.aw : null,
+                 // postseason impact: the same what-if swap over the postseason; flips = games the move decided
+                 flips: (() => { try { return JSON.parse(m.pflips || '[]'); } catch (e) { return []; } })() };
     });
 
     // ---------------------------------------------------------------- season (hero) + sub header
@@ -293,7 +296,17 @@
                     ${m.ins.map(p => `<li><span class="pos">${esc(p.pos || '')}</span><span>${player(p)}</span><span class="n">${f1(p.ros)}</span><span class="n">${f1(p.st)}</span></li>`).join('')}
                     ${'<li></li>'.repeat(Math.max(0, rows - m.ins.length))}</ul>
                 <div class="tr-foot"><span>Net started <b class="${m.netSt >= 0 ? 'win' : 'loss'}">${sgn(m.netSt)}</b></span>
-                    <span>${m.rw != null && m.aw != null ? `Record <b>${m.rw}-${m.rl}</b> · without <b>${m.aw}-${m.al}</b>` : '&nbsp;'}</span></div></div>`;
+                    <span>${m.rw != null && m.aw != null ? `Record <b>${m.rw}-${m.rl}</b> · without <b>${m.aw}-${m.al}</b>` : '&nbsp;'}</span></div>
+                ${postLine(m)}</div>`;
+            // postseason impact, one fixed-height row on every side: the games the trade decided, else the record with and without it
+            function postLine(m) {
+                if (m.pg == null) return `<div class="tr-post muted"><span>Postseason: no games after the trade${m.season === b.season ? ' yet' : ''}</span></div>`;
+                if (!m.flips.length) return `<div class="tr-post"><span>Postseason <b>${m.prw}-${m.pg - m.prw}</b> · no result changed</span></div>`;
+                return `<div class="tr-post decided">${m.flips.map(f => {
+                    const won = f.score > f.opp_score;
+                    return `<span>Decided ${esc(GT.periodLabel(f.period, f.week))} v ${esc(name(f.opp))}: <b>${won ? 'won' : 'lost'} ${GT.pts(f.score)}-${GT.pts(f.opp_score)}</b> · <b>${won ? 'loses' : 'wins'}</b> with ${GT.pts(f.alt)} without it</span>`;
+                }).join('')}</div>`;
+            }
             byId('mv-cards').innerHTML = shown.map(t => {
                 const rows = Math.max(t.a.ins.length, t.c ? t.c.ins.length : 0, 1);
                 const even = !t.c || Math.abs((t.a.netSt || 0) - (t.c.netSt || 0)) < 5;

@@ -7,7 +7,7 @@
     const page = document.body.dataset.page;
     const content = document.getElementById('content');
     const TAB_LABEL = { 'league-records': 'League Records', 'single-game': 'Single Game', 'single-season': 'Single Season',
-                        'record-vs-playoffs': 'Record vs. Playoffs', scorigami: 'Scorigami', cumulative: 'Cumulative Points' };
+                        'record-vs-playoffs': 'Record vs. Playoffs', scorigami: 'Scorigami', cumulative: 'Cumulative Points', '200-club': '200 Club' };
     SITE.subHeader({ crumbs: [['Recordbook', url('pages/recordbook/league-records.html')], [TAB_LABEL[page]]],
                      tabs: SITE.sectionTabs('recordbook', page) });
     SITE.hero({ title: 'Record Book', size: 'short', dots: false, image: 'background-4.png', meta: [TAB_LABEL[page]] });
@@ -1265,6 +1265,110 @@
         if (sel) sel.addEventListener('change', e => setCumFocus(e.target.value));
     }
 
+    // ------------------------------------------------------------------ 200 Club
+    // Every team score of 200 or more: final games (each team's own side) plus 200-point weeks on a bye (no opponent).
+    // Podium (top 3), the members wall (every manager: how many, their best, the ones still waiting), a season strip,
+    // the near misses (195-199.9), then every 200-point game as a card. Colours: the main colour of each manager's logo
+    // (GT.logoColors), the favourite NFL team's colour only when the logo has none. deep = darkened for white text.
+    function render200Club(rows, byeRows, logoCol) {
+        const fallback = n => GT.teamColor(GT.fanTeam(n)) || 'var(--accent)';
+        const color = n => (logoCol[n] && logoCol[n].p) || fallback(n);
+        const deep = n => (logoCol[n] && logoCol[n].deep) || fallback(n);
+        const f1 = v => GT.pts(v);
+        const games = rows.filter(r => r.Team && r.Opponent && r['Team Score'] != null).map(r => ({
+            name: r.Team, score: Number(r['Team Score']), opp: r.Opponent, oppScore: Number(r['Opponent Score']),
+            season: r.Season, week: r.Week, period: r['Season Period'], id: r['Game ID'] }));
+        const byes = byeRows.map(y => ({ name: y.name, score: y.score, season: y.season, week: y.week, bye: y.bracket }));
+        const every = games.concat(byes);
+        const club = every.filter(g => g.score >= 200).sort((x, y) => y.score - x.score || y.season - x.season || y.week - x.week);
+        const when = g => g.bye ? `${g.season} · Week ${g.week}` : `${g.season} · ${GT.periodLabel(g.period, g.week)}`;
+        const href = g => g.id ? GT.gameHref(g.id) : GT.managerHref(g.name, g.season);
+        const vs = g => g.bye ? (g.bye === 'Championship' ? 'Championship bye: no opponent' : 'Bye week: no opponent')
+            : `${g.score > g.oppScore ? 'def.' : g.score < g.oppScore ? 'lost to' : 'tied'} ${esc(g.opp)} ${f1(g.oppScore)}`;
+        const played = club.filter(g => !g.bye), won = played.filter(g => g.score > g.oppScore).length;
+
+        // members: every manager who has played, with their count and best score
+        const names = [...new Set(games.map(g => g.name))];
+        const members = names.map(n => {
+            const mine = every.filter(g => g.name === n), in200 = club.filter(g => g.name === n);
+            const best = mine.reduce((m, g) => g.score > m.score ? g : m, { score: -1 });
+            return { name: n, n: in200.length, best, first: in200.length ? in200.reduce((m, g) => g.season < m.season || (g.season === m.season && g.week < m.week) ? g : m) : null };
+        }).sort((x, y) => y.n - x.n || y.best.score - x.best.score);
+        const inClub = members.filter(m => m.n), waiting = members.filter(m => !m.n);
+
+        // ---- headline numbers
+        const first = club.slice().sort((x, y) => x.season - y.season || x.week - y.week)[0];
+        const latest = club.slice().sort((x, y) => y.season - x.season || y.week - x.week)[0];
+        const tile = (v, l, s) => `<div class="stat-tile"><div class="v">${v}</div><div class="l">${l}</div><div class="s">${s}</div></div>`;
+        const tiles = `<div class="stat-tiles tiles-4 tc-tiles">
+            ${tile(club.length, '200-point scores', `${played.length} in games · ${club.length - played.length} on a bye`)}
+            ${tile(`${inClub.length}<small> / ${members.length}</small>`, 'Club members', 'managers with at least one')}
+            ${tile(played.length ? `${won}-${played.length - won}` : '-', 'Record when scoring 200', played.length ? `${Math.round(won / played.length * 100)}% of those games won` : '')}
+            ${tile(latest ? f1(latest.score) : '-', 'Latest', latest ? `${esc(latest.name)} · ${esc(when(latest))}` : '')}</div>`;
+
+        // ---- podium: the top three
+        const [g1, g2, g3] = club;
+        const podium = g1 ? `<div class="tc-podium">
+            <a class="tc-crown" href="${href(g1)}" style="--tc:${deep(g1.name)}">
+                <img class="tc-wm" src="${GT.logo(g1.name)}" alt="">
+                <span class="tc-tag">The record · #1</span>
+                <span class="tc-logo"><img src="${GT.logo(g1.name)}" alt=""></span>
+                <span class="tc-big">${f1(g1.score)}</span>
+                <span class="tc-who"><b>${esc(g1.name)}</b><em>${vs(g1)} · ${esc(when(g1))}</em></span>
+            </a>
+            <div class="tc-stack">${[g2, g3].filter(Boolean).map((g, i) => `<a class="tc-place ${i ? 'tc-bronze' : 'tc-silver'}" href="${href(g)}">
+                <span class="tc-place-n">#${i + 2}</span><span class="tc-place-logo"><img src="${GT.logo(g.name)}" alt=""></span>
+                <span class="tc-place-who"><small>${esc(when(g))}</small><b>${esc(g.name)} · ${f1(g.score)}</b><em>${vs(g)}</em></span></a>`).join('')}
+                ${first ? `<div class="tc-place tc-first"><span class="tc-place-n">${first.season}</span><span class="tc-place-logo"><img src="${GT.logo(first.name)}" alt=""></span>
+                    <span class="tc-place-who"><small>The first ever · ${esc(GT.periodLabel(first.period || 'Regular', first.week))}</small><b>${esc(first.name)} · ${f1(first.score)}</b><em>${vs(first)}</em></span></div>` : ''}
+            </div></div>` : '';
+
+        // ---- members wall
+        const memberTile = m => `<a class="tc-member${m.n ? '' : ' tc-out'}" href="${GT.managerHref(m.name)}" style="--tc:${color(m.name)};--tcd:${deep(m.name)}">
+            <span class="tc-m-logo"><img src="${GT.logo(m.name)}" alt=""></span>
+            <span class="tc-m-n">${m.n ? `×${m.n}` : '0'}</span>
+            <b>${esc(m.name)}</b>
+            <small>${m.n ? `Joined ${m.first.season} W${m.first.week}` : `Best ${f1(m.best.score)}: ${f1(200 - m.best.score)} short`}</small></a>`;
+
+        // ---- by season
+        const seasons = [...new Set(every.map(g => g.season))].sort((x, y) => x - y);
+        const maxSeason = Math.max(1, ...seasons.map(s => club.filter(g => g.season === s).length));
+        const seasonCol = s => {
+            const list = club.filter(g => g.season === s).sort((x, y) => x.week - y.week);
+            return `<div class="tc-season"><div class="tc-s-bar"><span style="height:${Math.round(list.length / maxSeason * 100)}%"></span></div>
+                <div class="tc-s-n">${list.length}</div><div class="tc-s-y">${s}</div>
+                <div class="tc-s-logos">${list.slice(0, 8).map(g => `<img src="${GT.logo(g.name)}" alt="" title="${esc(`${g.name} ${f1(g.score)} · ${when(g)}`)}">`).join('')}${list.length > 8 ? `<i>+${list.length - 8}</i>` : ''}</div></div>`;
+        };
+
+        // ---- so close: 195-199.9
+        const close = every.filter(g => g.score >= 195 && g.score < 200).sort((x, y) => y.score - x.score).slice(0, 8);
+
+        // ---- every 200-point game
+        const card = (g, i) => `<a class="tc-card${g.bye ? ' tc-bye' : ''}" href="${href(g)}" style="--tc:${color(g.name)};--tcd:${deep(g.name)}">
+            <span class="tc-c-top"><span class="tc-rank">#${i + 1}</span><span class="tc-when">${esc(when(g))}</span></span>
+            <span class="tc-c-mid"><img src="${GT.logo(g.name)}" alt=""><b>${esc(g.name)}</b><span class="tc-c-score">${f1(g.score)}</span></span>
+            <span class="tc-c-foot">${g.bye ? `<span class="tc-chip">Bye</span>` : `<span class="tc-chip ${g.score > g.oppScore ? 'tc-w' : 'tc-l'}">${g.score > g.oppScore ? 'W' : g.score < g.oppScore ? 'L' : 'T'}</span>`}<span>${vs(g)}</span></span></a>`;
+
+        return `<section class="tc-head">
+                <div class="tc-badge"><span>200</span><small>Club</small></div>
+                <div><div class="eyebrow">Record Book</div><h2 class="section-title">The 200 Club</h2>
+                    <p class="section-copy">Every time a manager put up 200 or more in a week, from ${seasons[0] || '-'} on. Games and bye weeks both count: a bye has no opponent, but the points are real.</p></div>
+            </section>
+            ${tiles}
+            <div class="acc-label">The podium</div>${podium || '<p class="muted">Nobody has scored 200 yet.</p>'}
+            <div class="acc-label">The members · ${inClub.length} of ${members.length} managers</div>
+            <div class="tc-wall">${inClub.map(memberTile).join('')}</div>
+            ${waiting.length ? `<div class="acc-label">Still waiting · closest first</div>
+                <div class="tc-wall">${waiting.sort((x, y) => y.best.score - x.best.score).map(memberTile).join('')}</div>` : ''}
+            <div class="acc-label">By season</div>
+            <div class="tc-seasons" style="grid-template-columns:repeat(${seasons.length},minmax(0,1fr))">${seasons.map(seasonCol).join('')}</div>
+            ${close.length ? `<div class="acc-label">So close · 195 to 199.9</div>
+                <div class="tc-close">${close.map(g => `<a class="tc-near" href="${href(g)}" style="--tc:${color(g.name)};--tcd:${deep(g.name)}"><img src="${GT.logo(g.name)}" alt="">
+                    <span><b>${esc(g.name)} ${f1(g.score)}</b><small>${f1(200 - g.score)} short · ${esc(when(g))}</small></span></a>`).join('')}</div>` : ''}
+            <div class="acc-label">Every 200-point score · highest first</div>
+            <div class="tc-cards">${club.map(card).join('')}</div>`;
+    }
+
     // ================================================================== run only what this sub page needs
     try {
         if (page === 'record-vs-playoffs') {
@@ -1275,6 +1379,12 @@
             drawCumulative(); cumulativeScale();
             window.addEventListener('resize', () => cumChart && cumChart.resize());
             window.addEventListener('themechange', drawCumulative);
+        } else if (page === '200-club') {
+            const byeRows = await GT.query(`SELECT b.season, b.week, o.display_name AS name, b.bracket, b.team_score AS score
+                FROM team_byes b JOIN owners o ON o.owner_id = b.owner_id WHERE b.final = 1`).catch(() => []);
+            const scoreRows = await LeagueDb.scoreRows();
+            const logoCol = await GT.logoColors(scoreRows.map(r => r.Team).concat(byeRows.map(y => y.name)).filter(Boolean));
+            content.innerHTML = `<div class="wrap page-pad">${render200Club(scoreRows, byeRows, logoCol)}</div>`;
         } else if (page === 'scorigami') {
             content.innerHTML = `<div class="wrap page-pad">${renderScorigami(await LeagueDb.scoreRows())}</div>`;
             drawScorigami(); hookScoriTip();

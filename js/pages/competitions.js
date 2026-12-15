@@ -810,43 +810,83 @@
             if (!p || p.seed === r.seed) return '';
             return p.seed > r.seed ? `<span class="pj-up" title="Up from ${p.key}">▲</span>` : `<span class="pj-dn" title="Down from ${p.key}">▼</span>`;
         };
-        const team = key => {
-            const r = now[key];
-            if (!r) return `<div><span class="pj-seed">${key}</span><span class="muted">TBD</span><span></span></div>`;
-            return `<div><span class="pj-seed">${key}</span><span class="pj-name"><img src="${GT.logo(r.owner)}" alt=""><a href="${mUrl(r.owner)}">${esc(r.owner)}</a>${move(r)}</span>
-                <span class="s">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</span></div>`;
-        };
         const slot = text => `<div class="pj-tbd"><span class="pj-seed"></span><span>${esc(text)}</span><span></span></div>`;
-        const game = (top, bottom, foot) => `<div class="match pj-match">${top}${bottom}<span class="match-open pj-foot">${esc(foot)}</span></div>`;
 
+        // ---- the real postseason. Every slot is fed by a seed or by the winner / loser of an earlier game; a game is
+        // decided by the two teams' scores that week, from their own game or their bye (the Gulag is not paired on
+        // ESPN, so its teams usually score on a bye). Before the regular season ends the seeds are a projection.
+        const [endRow] = await GT.query('SELECT regular_season_end_week AS w FROM playoff_rules WHERE season = $s', { $s: season });
+        const regEnd = (endRow && endRow.w) || 13;
+        const seedsFinal = through >= regEnd;
+        const keyOf = Object.fromEntries(Object.values(now).map(r => [r.owner, r.key]));
+        const weekScore = (owner, week) => {
+            const g = all.find(x => x.week === week && (x.home === owner || x.away === owner));
+            if (g) return { v: g.home === owner ? g.hs : g.aws, live: !!g.live };
+            const y = byes.find(x => x.week === week && x.name === owner);
+            return y ? { v: y.score, live: !!y.live } : null;
+        };
+        const node = (week, a, b, foot) => ({ week, a, b, foot });
+        const S = key => ({ key }), W = (from, label) => ({ from, pick: 'winner', label }), L = (from, label) => ({ from, pick: 'loser', label });
+        const ownerOf = src => src.key ? (now[src.key] || {}).owner || null : outcome(src.from)[src.pick];
+        function outcome(n) {
+            if (n.res) return n.res;
+            const a = ownerOf(n.a), c = ownerOf(n.b);
+            const sa = seedsFinal && a && c ? weekScore(a, n.week) : null, sc = seedsFinal && a && c ? weekScore(c, n.week) : null;
+            const scored = !!(sa && sc && sa.v != null && sc.v != null);
+            const done = scored && !sa.live && !sc.live && sa.v !== sc.v;
+            const aWon = done && sa.v > sc.v;
+            const game = scored ? all.find(x => x.week === n.week && [x.home, x.away].includes(a) && [x.home, x.away].includes(c)) : null;
+            return (n.res = { a, b: c, sa: scored ? sa.v : null, sb: scored ? sc.v : null, live: scored && (sa.live || sc.live), done,
+                              winner: done ? (aWon ? a : c) : null, loser: done ? (aWon ? c : a) : null, id: game ? game.id : null });
+        }
+        const team = (src, owner, score, won) => {
+            if (!owner) return src.key ? `<div><span class="pj-seed">${src.key}</span><span class="muted">TBD</span><span></span></div>` : slot(src.label);
+            const r = now[keyOf[owner]];
+            return `<div><span class="pj-seed">${keyOf[owner] || ''}</span><span class="pj-name"><img src="${GT.logo(owner)}" alt=""><a href="${mUrl(owner)}"${won ? ' class="w"' : ''}>${esc(owner)}</a>${score == null && r ? move(r) : ''}</span>
+                <span class="s${won ? ' w' : ''}">${score != null ? GT.pts(score) : r ? `${r.w}-${r.l}${r.t ? '-' + r.t : ''}` : ''}</span></div>`;
+        };
+        const draw = n => {
+            const r = outcome(n);
+            const foot = `${n.foot}${r.done ? ' · Final' : r.live ? ' · Live' : ''}`;
+            const rows = team(n.a, r.a, r.sa, r.done && r.winner === r.a) + team(n.b, r.b, r.sb, r.done && r.winner === r.b);
+            return r.id ? `<div class="match pj-match row-link" data-href="${GT.gameHref(r.id)}" title="Open game center">${rows}<a class="match-open pj-foot" href="${GT.gameHref(r.id)}">${esc(foot)} →</a></div>`
+                        : `<div class="match pj-match">${rows}<span class="match-open pj-foot">${esc(foot)}</span></div>`;
+        };
+        const wk = n => regEnd + n;                                               // play-in = the week after the regular season
         const PLAYIN = [['4B', '5A'], ['3A', '6B'], ['4A', '5B'], ['3B', '6A']];
-        const pi = ([x, y]) => game(team(x), team(y), 'Play-in · week 14');
-        const champ = [
-            PLAYIN.map(pi),
-            [['1A', 0], ['2B', 1], ['1B', 2], ['2A', 3]].map(([k, i]) => game(team(k), slot(`Winner ${PLAYIN[i].join(' / ')}`), 'Week 15')),
-            [game(slot('Winner 1A side'), slot('Winner 2B side'), 'Semifinal · week 16'), game(slot('Winner 1B side'), slot('Winner 2A side'), 'Semifinal · week 16')],
-            [game(slot('Semifinal winner'), slot('Semifinal winner'), 'Championship · week 17')]
-        ];
-        const gulag = [
-            [['8A', 2], ['7B', 3], ['8B', 0], ['7A', 1]].map(([k, i]) => game(team(k), slot(`Loser ${PLAYIN[i].join(' / ')}`), 'Week 15 · loser advances')),
-            [game(slot('Loser 8A game'), slot('Loser 7B game'), 'Week 16 · loser advances'), game(slot('Loser 8B game'), slot('Loser 7A game'), 'Week 16 · loser advances')],
-            [game(slot('Week 16 loser'), slot('Week 16 loser'), 'Gulag final · week 17')]
-        ];
+        const pi = PLAYIN.map(([x, y]) => node(wk(1), S(x), S(y), `Play-in · week ${wk(1)}`));
+        const qf = [['1A', 0], ['2B', 1], ['1B', 2], ['2A', 3]].map(([k, i]) => node(wk(2), S(k), W(pi[i], `Winner ${PLAYIN[i].join(' / ')}`), `Week ${wk(2)}`));
+        const sf = [node(wk(3), W(qf[0], 'Winner 1A side'), W(qf[1], 'Winner 2B side'), `Semifinal · week ${wk(3)}`),
+                    node(wk(3), W(qf[2], 'Winner 1B side'), W(qf[3], 'Winner 2A side'), `Semifinal · week ${wk(3)}`)];
+        const fin = [node(wk(4), W(sf[0], 'Semifinal winner'), W(sf[1], 'Semifinal winner'), `Championship · week ${wk(4)}`)];
+        const g1 = [['8A', 2], ['7B', 3], ['8B', 0], ['7A', 1]].map(([k, i]) => node(wk(2), S(k), L(pi[i], `Loser ${PLAYIN[i].join(' / ')}`), `Week ${wk(2)} · loser advances`));
+        const g2 = [node(wk(3), L(g1[0], 'Loser 8A game'), L(g1[1], 'Loser 7B game'), `Week ${wk(3)} · loser advances`),
+                    node(wk(3), L(g1[2], 'Loser 8B game'), L(g1[3], 'Loser 7A game'), `Week ${wk(3)} · loser advances`)];
+        const g3 = [node(wk(4), L(g2[0], `Week ${wk(3)} loser`), L(g2[1], `Week ${wk(3)} loser`), `Gulag final · week ${wk(4)}`)];
+        const champ = [pi, qf, sf, fin].map(r => r.map(draw));
+        const gulag = [g1, g2, g3].map(r => r.map(draw));
+        const piDone = pi.every(n => outcome(n).done);
+        // where each team stands now (seed tables): play-in results once they are in
+        const pathOf = r => {
+            const n = pi.find(x => outcome(x).a === r.owner || outcome(x).b === r.owner);
+            if (r.seed <= 2) return 'Bye to quarterfinals';
+            if (n && outcome(n).done) return outcome(n).winner === r.owner ? 'Won play-in · quarterfinals' : 'Lost play-in · Gulag';
+            return r.seed <= 6 ? 'Play-in' : 'Gulag';
+        };
         const seedTable = letter => {
             const rows = Object.values(now).filter(r => r.div === letter).sort((x, y) => x.seed - y.seed);
-            const status = n => n <= 2 ? 'Bye' : n <= 6 ? 'Play-in' : 'Gulag';
             return `<div class="panel" style="margin:0"><h3 class="panel-title" style="margin-bottom:12px">${letter} · ${esc(divNames['AB'.indexOf(letter)] || '')}</h3>
                 <div class="table-scroll"><table class="data-table" style="min-width:540px">${SITE.cols('11%', '6%', '29%', '11%', '13%', '13%', '17%')}<thead><tr><th>Seed</th><th></th><th>Manager</th>
                     <th class="num">W-L</th><th class="num">Diff</th><th class="num">PF</th><th>Path</th></tr></thead><tbody>
                 ${rows.map(r => `<tr class="${r.seed === 2 || r.seed === 6 ? 'pj-cut' : ''}"><td><b>${r.key}</b></td><td>${move(r)}</td>
                     <td><a class="team-cell" href="${mUrl(r.owner)}"><img src="${GT.logo(r.owner)}" alt=""><b>${esc(r.owner)}</b></a></td>
                     <td class="num">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td><td class="num">${(r.diff >= 0 ? '+' : '') + GT.pts(r.diff)}</td><td class="num">${GT.pts(r.pf)}</td>
-                    <td class="muted">${status(r.seed)}</td></tr>`).join('')}</tbody></table></div></div>`;
+                    <td class="muted">${esc(pathOf(r))}</td></tr>`).join('')}</tbody></table></div></div>`;
         };
-        SITE.hero({ title: `${season} Playoff Outlook`, size: 'short', dots: false, image: 'background-14.png',
-                    meta: [through ? `Projected from the standings through week ${through}` : 'No games played yet'] });
+        SITE.hero({ title: `${season} ${seedsFinal ? 'Playoffs' : 'Playoff Outlook'}`, size: 'short', dots: false, image: 'background-14.png',
+                    meta: [seedsFinal ? `Seeds final after week ${regEnd}${piDone ? ' · play-in played' : ''}` : through ? `Projected from the standings through week ${through}` : 'No games played yet'] });
         content.innerHTML = `<div class="wrap page-pad">
-            <div class="panel-head" style="margin-top:34px"><div><div class="eyebrow">${season} · if the season ended today</div><h2 class="section-title">Bracket Outlook</h2>
+            <div class="panel-head" style="margin-top:34px"><div><div class="eyebrow">${season} · ${seedsFinal ? 'postseason' : 'if the season ended today'}</div><h2 class="section-title">${seedsFinal ? 'Playoff Bracket' : 'Bracket Outlook'}</h2>
                 <p class="section-copy" style="max-width:none">Seeds by win %, then head-to-head among the tied teams (their record against each other), then point differential, then points for.
                 ${before ? `<span class="pj-up">▲</span> / <span class="pj-dn">▼</span> = moved since week ${played[played.length - 2]}.` : ''}</p></div>${seasonSelect()}</div>
             <div class="card-row two" style="margin-top:22px">${seedTable('A')}${seedTable('B')}</div>

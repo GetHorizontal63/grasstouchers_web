@@ -191,6 +191,40 @@
     const rosterHref = (id, season, week) => SITE.url(`pages/managers/roster-history.html?m=${id}&season=${season}&week=${week}`);
     const updatedText = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? `updated ${d.toLocaleDateString('en-US', { weekday: 'short' })} ${fmtTime(d)}` : ''; };
 
+    // A manager's colour: the dominant saturated colour of their logo, ignoring white, black, greys and (mostly) skin
+    // tones; null when the logo has no real colour. Same method as fbs.js. Cached per manager.
+    // logoColors(names) -> { name: { p: '#rrggbb' | null, deep: p darkened enough for white text on it } }
+    const logoColorCache = {};
+    const logoColor = name => logoColorCache[name] || (logoColorCache[name] = new Promise(res => {
+        const hex = (r, g, c) => '#' + [r, g, c].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+        const img = new Image();
+        img.onload = () => { try {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 48;
+            const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, 48, 48);
+            const d = cx.getImageData(0, 0, 48, 48).data, bins = Array.from({ length: 24 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+            for (let i = 0; i < d.length; i += 4) {
+                if (d[i + 3] < 200) continue;
+                const r = d[i] / 255, g = d[i + 1] / 255, c = d[i + 2] / 255, mx = Math.max(r, g, c), mn = Math.min(r, g, c), l = (mx + mn) / 2;
+                const sat = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+                if (sat < 0.28 || l < 0.12 || l > 0.88) continue;
+                let h = mx === r ? ((g - c) / (mx - mn)) % 6 : mx === g ? (c - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+                h = ((h * 60) + 360) % 360;
+                const wt = h >= 12 && h <= 45 && l > 0.45 ? sat * 0.25 : sat;
+                const bin = bins[Math.floor(h / 15) % 24]; bin.w += wt; bin.r += d[i] * wt; bin.g += d[i + 1] * wt; bin.b += d[i + 2] * wt;
+            }
+            const best = bins.reduce((m, x) => x.w > m.w ? x : m, bins[0]);
+            if (best.w <= 35) return res({ p: null, deep: null });
+            const rgb = [best.r / best.w, best.g / best.w, best.b / best.w];
+            const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+            const lum = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+            const k = lum > 0.18 ? Math.min(0.6, 1 - Math.sqrt(0.18 / lum)) : 0;           // darken light colours for white text
+            res({ p: hex(...rgb), deep: hex(...rgb.map(v => v * (1 - k))) });
+        } catch (e) { res({ p: null, deep: null }); } };
+        img.onerror = () => res({ p: null, deep: null });
+        img.src = logo(name);
+    }));
+    const logoColors = names => Promise.all([...new Set(names)].map(async n => [n, await logoColor(n)])).then(Object.fromEntries);
+
     // link to a manager's page for a given season
     const managerHref = (name, season) => {
         const o = base && byNameSync[String(name).toLowerCase()];
@@ -230,5 +264,5 @@
 
     window.GT = { load, logo, teamName, manager, games, result, record, sum, weekDate, fmtDate, fmtTime,
                   periodLabel, pts, draft, roster, latestRosterIds, slotSort, isStarter, standings, divisionCards, managerHref, managerLink, gameHref, query: q, PERIOD,
-                  liveGames, byes, byeLabel, rosterHref, updatedText, fanTeam, teamColor, whiteLogo, homers, SEASON_TEAM, allPro };
+                  liveGames, byes, byeLabel, rosterHref, logoColor, logoColors, updatedText, fanTeam, teamColor, whiteLogo, homers, SEASON_TEAM, allPro };
 })();
