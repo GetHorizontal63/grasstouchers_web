@@ -422,6 +422,7 @@ body[data-section="players"] .card-row{margin-top:-70px}
 .gc-score{font-family:var(--display);font-weight:700;font-size:22px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 .gc-team.won .gc-score{color:var(--ink)}
 .gc-foot{margin-top:auto;font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gc-bye{display:flex;align-items:center;height:30px;padding-left:30px;font-size:11px;line-height:1.3;color:var(--muted)}   /* bye card: the second row of a game card */
 
 /* ---------- landing: Game of the Week feature ---------- */
 .feature{background:var(--dark);overflow:hidden}
@@ -649,6 +650,7 @@ img[src$="nfl-logos/nyj.png"]{filter:brightness(0) saturate(100%) invert(24%) se
 .sc-proj b,.sc-rank b{display:block;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .sc-score{font-family:var(--display);font-weight:800;font-size:30px;text-align:right;color:#a0a0a0;font-variant-numeric:tabular-nums}
 .sc-team.won .sc-score{color:var(--ink)}
+.sc-bye{display:flex;align-items:center;height:62px;padding-left:44px;border-top:1px solid var(--hair);font-size:12px;color:var(--muted)}   /* bye card: in place of the opponent row */
 @media (max-width:1020px){ .sc-grid{grid-template-columns:1fr} }
 @media (max-width:560px){
     .sc-card{height:auto;padding:6px 14px}

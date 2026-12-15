@@ -88,6 +88,8 @@
     // the week in progress (live scores from the last data update): shown with the week's matchups, never counted
     // in standings, records or the bracket outlook, which all use the final games above
     const live = await GT.liveGames(season);
+    // teams without a game (championship-bracket byes, idle teams): reported with their week's points, never counted
+    const byes = await GT.byes(season);
     const all = games.concat(live);
     const weeks = [...new Set(all.map(g => g.week))];
     const lastWeek = weeks[weeks.length - 1];
@@ -226,7 +228,11 @@
                 <ul class="list-rows">${wk.map(g => `<li class="row-link" data-href="${GT.gameHref(g.id)}" title="Open game center"><img src="${GT.logo(g.hs >= g.aws ? g.home : g.away)}" alt="">
                     <div class="main"><b>${GT.managerLink(g.home, season)}</b> ${GT.pts(g.hs)} <span class="sub">vs</span> ${GT.pts(g.aws)} <b>${GT.managerLink(g.away, season)}</b></div>
                     <div class="date sub">${GT.fmtDate(GT.weekDate(b, season, g.week))}</div><div class="time sub">Margin ${GT.pts(Math.abs(g.hs - g.aws))}</div>
-                    <div class="tag">${g.live ? 'Live' : esc(GT.periodLabel(g.period, g.week))}</div></li>`).join('') || '<li class="muted">No games yet.</li>'}</ul>
+                    <div class="tag">${g.live ? 'Live' : esc(GT.periodLabel(g.period, g.week))}</div></li>`).join('') || '<li class="muted">No games yet.</li>'}
+                ${byes.filter(y => y.week === lastWeek).map(y => `<li class="row-link" data-href="${GT.rosterHref(y.id, season, y.week)}" title="View lineup"><img src="${GT.logo(y.name)}" alt="">
+                    <div class="main"><b>${GT.managerLink(y.name, season)}</b> ${GT.pts(y.score)} <span class="sub">no game</span></div>
+                    <div class="date sub">${GT.fmtDate(GT.weekDate(b, season, y.week))}</div><div class="time sub">${y.bracket === 'Championship' ? 'Championship bracket' : 'Idle week'}</div>
+                    <div class="tag">${y.live ? 'Live · ' : ''}${esc(GT.byeLabel(y))}</div></li>`).join('')}</ul>
             </section>
             <section class="an-section" id="season-stream"></section>
             <section class="an-section" id="season-nfl"></section>
@@ -570,7 +576,9 @@
                       JOIN matchups m ON m.game_id = t.game_id JOIN owners o ON o.owner_id = t.owner_id
                       WHERE m.season = $s AND m.week = $w`, { $s: season, $w: week })
         ]);
-        const teamsThisWeek = wk.length * 2;
+        const wkByes = byes.filter(y => y.week === week);
+        const teamsThisWeek = wk.length * 2 + wkByes.length;
+        const weekScores = wk.flatMap(g => [g.hs, g.aws]).concat(wkByes.map(y => y.score)).filter(v => v != null);
         const info = name => {
             const mine = lineups.filter(l => l.owner === name);
             const top = mine.filter(l => l.pts != null).sort((x, y) => y.pts - x.pts)[0];
@@ -578,10 +586,11 @@
             const before = games.filter(g => g.week < week && g.period === 'Regular' && (g.home === name || g.away === name) && g.hs != null);
             const w = before.filter(g => (g.home === name ? g.hs > g.aws : g.aws > g.hs)).length;
             const l = before.filter(g => (g.home === name ? g.hs < g.aws : g.aws < g.hs)).length;
-            // a live week has no recorded ranks yet: rank on the score so far
-            const game = wk.find(g => g.home === name || g.away === name);
-            const soFar = game && game.live ? (game.home === name ? game.hs : game.aws) : null;
-            const liveRank = soFar == null ? null : 1 + wk.flatMap(g => [g.hs, g.aws]).filter(v => v > soFar).length;
+            // a live week (or a played postseason week not entered yet) has no recorded ranks: rank on the score so far,
+            // among every team that played that week, byes included
+            const game = wk.find(g => g.home === name || g.away === name), bye = wkByes.find(y => y.name === name);
+            const soFar = game ? (game.home === name ? game.hs : game.aws) : bye ? bye.score : null;
+            const liveRank = soFar == null ? null : 1 + weekScores.filter(v => v > soFar).length;
             return { top, proj, rec: `${w}-${l}`, rank: (ranks.find(r => r.owner === name) || {}).rank || liveRank };
         };
         const teamRow = (name, score, won, x) => `<div class="sc-team${won ? ' won' : ''}">
@@ -603,8 +612,18 @@
                     ${upset ? '<span class="sc-upset">Upset</span>' : ''}<a class="sc-open" href="${GT.gameHref(g.id)}">Game center →</a></div>
                 ${teamRow(g.home, g.hs, homeWon, h)}${teamRow(g.away, g.aws, awayWon, a)}</div>`;
         };
-        // week summary
-        const scores = wk.filter(g => g.hs != null).flatMap(g => [{ n: g.home, v: g.hs }, { n: g.away, v: g.aws }]);
+        // a team on a bye: its week (lineup points, projection, rank) is still reported; no game, so no margin
+        const byeCard = y => {
+            const x = info(y.name), href = GT.rosterHref(y.id, season, week);
+            return `<div class="sc-card row-link" data-href="${href}" title="View lineup">
+                <div class="sc-head"><span class="pill ${y.live ? 'pill-accent' : 'pill-dark'}">${y.live ? 'Live' : 'Final'}</span>${y.live && wk[0] ? `<span>${esc(GT.updatedText(wk[0].updated))}</span>` : ''}
+                    <span>${esc(GT.byeLabel(y))}</span><a class="sc-open" href="${href}">View lineup →</a></div>
+                ${teamRow(y.name, y.score, false, x)}
+                <div class="sc-bye">${y.bracket === 'Championship' ? 'Seeded straight into the Championship bracket: no game this week' : 'No game this week'}</div></div>`;
+        };
+        // week summary (byes count toward the week's scores; the closest game is games only)
+        const scores = wk.filter(g => g.hs != null).flatMap(g => [{ n: g.home, v: g.hs }, { n: g.away, v: g.aws }])
+            .concat(wkByes.filter(y => y.score != null).map(y => ({ n: y.name, v: y.score })));
         const hi = scores.reduce((m, x) => !m || x.v > m.v ? x : m, null), lo = scores.reduce((m, x) => !m || x.v < m.v ? x : m, null);
         const close = wk.filter(g => g.hs != null).reduce((m, g) => !m || Math.abs(g.hs - g.aws) < Math.abs(m.hs - m.aws) ? g : m, null);
         const avg = scores.length ? scores.reduce((t, x) => t + x.v, 0) / scores.length : null;
@@ -616,8 +635,8 @@
                     <select class="select" id="week-pick">${weeks.map(w => `<option value="${w}"${w === week ? ' selected' : ''}>Week ${w}</option>`).join('')}</select></div></div>
             ${scores.length ? `<div class="stat-tiles tiles-4">
                 ${tile(GT.pts(hi.v), 'High score', esc(hi.n))}${tile(GT.pts(lo.v), 'Low score', esc(lo.n))}
-                ${tile(GT.pts(avg), 'League average', `${scores.length} teams`)}${tile(GT.pts(Math.abs(close.hs - close.aws)), 'Closest game', `${esc(close.home)} v ${esc(close.away)}`)}</div>` : ''}
-            <div class="sc-grid">${wk.map(card).join('') || '<p class="muted">No games this week.</p>'}</div></div>`;
+                ${tile(GT.pts(avg), 'League average', `${scores.length} teams`)}${close ? tile(GT.pts(Math.abs(close.hs - close.aws)), 'Closest game', `${esc(close.home)} v ${esc(close.away)}`) : tile('-', 'Closest game', 'No games')}</div>` : ''}
+            <div class="sc-grid">${wk.map(card).join('') || '<p class="muted">No games this week.</p>'}${wkByes.map(byeCard).join('')}</div></div>`;
         bindSeason();
         document.getElementById('week-pick').addEventListener('change', e => { const u = new URL(location.href); u.searchParams.set('week', e.target.value); location.href = u; });
     }

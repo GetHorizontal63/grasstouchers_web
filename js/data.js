@@ -167,16 +167,28 @@
     const standings = (season, throughWeek = null) => LeagueDb.playoffPicture(Number(season), throughWeek == null ? null : Number(throughWeek));
 
     // The week in progress, as of the last data update (live_matchups: never counted in standings or records).
-    // Same shape as the pages' game rows, plus live: true, projections and when it was updated. Empty when no week is live
-    // (or on a database built before live scores existed).
+    // Same shape as the pages' game rows, plus live, projections and when it was updated. A postseason week stays here
+    // once it is played (final = 1, so live: false) until its bracket games are entered. Empty when no week is live.
     const liveGames = season => q(`
-        SELECT m.game_id AS id, m.week, 'Regular' AS period, h.owner_id AS hid, a.display_name AS home, h.team_score AS hs,
+        SELECT m.game_id AS id, m.week, m.period, m.final, h.owner_id AS hid, a.display_name AS home, h.team_score AS hs,
                h.opponent_owner_id AS aid, o.display_name AS away, h.opponent_score AS aws,
                h.team_projected AS hp, h.opponent_projected AS ap, m.updated_at AS updated
         FROM live_matchups m JOIN live_matchup_team_stats h ON h.game_id = m.game_id AND h.owner_id < h.opponent_owner_id
         JOIN owners a ON a.owner_id = h.owner_id JOIN owners o ON o.owner_id = h.opponent_owner_id
         WHERE m.season = $s ORDER BY m.week, m.game_id`, { $s: Number(season) })
-        .then(rows => rows.map(r => ({ ...r, live: true }))).catch(() => []);
+        .then(rows => rows.map(r => ({ ...r, live: !r.final }))).catch(() => []);
+
+    // Teams without a game in a week (team_byes): championship-bracket byes, and teams ESPN paired in a consolation
+    // game before consolation games are possible (week n-1), reported as byes with their week's points. Never counted
+    // in records. bracket: 'Championship' or 'Bye'; live while the week is being played.
+    const byes = season => q(`
+        SELECT b.week, b.owner_id AS id, o.display_name AS name, b.bracket, b.team_score AS score, b.bench_score AS bench,
+               b.team_projected AS proj, b.final
+        FROM team_byes b JOIN owners o ON o.owner_id = b.owner_id
+        WHERE b.season = $s ORDER BY b.week, b.bracket = 'Bye', b.team_score DESC`, { $s: Number(season) })
+        .then(rows => rows.map(r => ({ ...r, live: !r.final }))).catch(() => []);
+    const byeLabel = bye => bye.bracket === 'Championship' ? 'Championship bye' : 'Bye';
+    const rosterHref = (id, season, week) => SITE.url(`pages/managers/roster-history.html?m=${id}&season=${season}&week=${week}`);
     const updatedText = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? `updated ${d.toLocaleDateString('en-US', { weekday: 'short' })} ${fmtTime(d)}` : ''; };
 
     // link to a manager's page for a given season
@@ -218,5 +230,5 @@
 
     window.GT = { load, logo, teamName, manager, games, result, record, sum, weekDate, fmtDate, fmtTime,
                   periodLabel, pts, draft, roster, latestRosterIds, slotSort, isStarter, standings, divisionCards, managerHref, managerLink, gameHref, query: q, PERIOD,
-                  liveGames, updatedText, fanTeam, teamColor, whiteLogo, homers, SEASON_TEAM, allPro };
+                  liveGames, byes, byeLabel, rosterHref, updatedText, fanTeam, teamColor, whiteLogo, homers, SEASON_TEAM, allPro };
 })();

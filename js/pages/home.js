@@ -14,6 +14,7 @@
         JOIN owners a ON a.owner_id = h.owner_id JOIN owners o ON o.owner_id = h.opponent_owner_id
         WHERE m.season = $s ORDER BY m.week, m.game_id`, { $s: season });
     const games = finals.concat(await GT.liveGames(season));          // + the week in progress (live, from the last update)
+    const allByes = await GT.byes(season);                             // teams without a game (championship byes, idle teams)
     const weeks = [...new Set(games.map(g => g.week))];
     const latest = weeks[weeks.length - 1];
     let week = Number(param('week')) || latest;
@@ -37,16 +38,27 @@
     const wk = games.filter(g => g.week === week);
     const prevW = weeks[weeks.indexOf(week) - 1], nextW = weeks[weeks.indexOf(week) + 1];
     const wkLink = w => `?season=${season}&week=${w}`;
+    const row = (id, name, score, won) => `<div class="gc-team${won ? ' won' : ''}">
+            <img src="${GT.logo(name)}" alt=""><a href="${mHref(id)}" class="gc-name">${esc(name)}</a>
+            <span class="gc-mark">${won ? '▸' : ''}</span><span class="gc-score">${score == null ? '-' : GT.pts(score)}</span></div>`;
     const card = g => {
         const hw = final(g) && g.hs > g.aws, aw = final(g) && g.aws > g.hs;
         const top = [topIn(pickedStarters, g.hid), topIn(pickedStarters, g.aid)].filter(Boolean).sort((x, y) => y.pts - x.pts)[0];
-        const row = (id, name, score, won) => `<div class="gc-team${won ? ' won' : ''}">
-            <img src="${GT.logo(name)}" alt=""><a href="${mHref(id)}" class="gc-name">${esc(name)}</a>
-            <span class="gc-mark">${won ? '▸' : ''}</span><span class="gc-score">${score == null ? '-' : GT.pts(score)}</span></div>`;
         return `<div class="gc-card row-link" data-href="${GT.gameHref(g.id)}" title="Open game center">
             <div class="gc-top"><span class="pill ${final(g) ? 'pill-dark' : 'pill-accent'}">${final(g) ? 'Final' : 'Live'}</span><span class="gc-label">${esc(weekLabel(g.week))}</span></div>
             ${row(g.hid, g.home, g.hs, hw)}${row(g.aid, g.away, g.aws, aw)}
             <a class="gc-foot" href="${url(`pages/past-seasons/game-center.html?id=${g.id}`)}">${top ? `Top scorer ${esc(top.name)} ${GT.pts(top.pts)}` : 'Open game center'} →</a>
+        </div>`;
+    };
+    // a team on a bye: no game, but its week (points, lineup) is still reported
+    const wkByes = allByes.filter(y => y.week === week);
+    const byeCard = y => {
+        const top = topIn(pickedStarters, y.id);
+        return `<div class="gc-card row-link" data-href="${GT.rosterHref(y.id, season, y.week)}" title="View lineup">
+            <div class="gc-top"><span class="pill ${y.live ? 'pill-accent' : 'pill-dark'}">${y.live ? 'Live' : 'Final'}</span><span class="gc-label">${esc(GT.byeLabel(y))} W${y.week}</span></div>
+            ${row(y.id, y.name, y.score, false)}
+            <div class="gc-bye">${y.bracket === 'Championship' ? 'Seeded straight into the Championship bracket' : 'No game this week'}</div>
+            <a class="gc-foot" href="${GT.rosterHref(y.id, season, y.week)}">${top ? `Top scorer ${esc(top.name)} ${GT.pts(top.pts)}` : 'View lineup'} →</a>
         </div>`;
     };
     const strip = `<section class="gc"><div class="wrap">
@@ -55,9 +67,9 @@
             ${prevW ? `<a class="gc-arrow" href="${wkLink(prevW)}" aria-label="Previous week">‹</a><a class="gc-week" href="${wkLink(prevW)}">Week ${prevW}</a>` : '<span class="gc-arrow off">‹</span>'}
             <span class="gc-week on">Week ${week}</span>
             ${nextW ? `<a class="gc-week" href="${wkLink(nextW)}">Week ${nextW}</a><a class="gc-arrow" href="${wkLink(nextW)}" aria-label="Next week">›</a>` : '<span class="gc-arrow off">›</span>'}
-            <span class="gc-season">${wk.some(g => g.live) ? `Live · ${esc(GT.updatedText(wk[0].updated))}` : `${season} season · ${wk.length} games`}</span>
+            <span class="gc-season">${wk.some(g => g.live) ? `Live · ${esc(GT.updatedText(wk[0].updated))}` : `${season} season · ${wk.length} games${wkByes.length ? ` · ${wkByes.length} byes` : ''}`}</span>
         </div>
-        <div class="gc-cards scroll-x">${wk.map(card).join('')}</div>
+        <div class="gc-cards scroll-x">${wk.map(card).join('')}${wkByes.map(byeCard).join('')}</div>
     </div></section>`;
 
     // ---------------------------------------------------------------- featured games, most recent week
