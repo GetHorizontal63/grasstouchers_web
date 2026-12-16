@@ -37,6 +37,8 @@
     });
     const periodOf = {};                                   // season|week|owner -> period, for lineup rows
     games.forEach(g => { periodOf[`${g.season}|${g.week}|${g.id}`] = g.period; });
+    const weekPeriod = {};                                 // season|week -> period, for free-agent rows (regular season wins a mixed week)
+    games.forEach(g => { const k = `${g.season}|${g.week}`; if (!weekPeriod[k] || g.period === 'Regular' || (weekPeriod[k] === 'None' && PLAYOFF.includes(g.period))) weekPeriod[k] = g.period; });
     const allSeasons = [...new Set(games.map(g => g.season))].sort((x, y) => y - x);
 
     // aggregate a list of games into a stat line
@@ -56,7 +58,7 @@
     // ---------------------------------------------------------------- views
     // column: [key, label, width %, numeric?, render(row) -> html, csv(row) -> text]
     const C = (k, label, w, num, render, csv) => ({ k, label, w, num, render: render || (r => esc(r[k] ?? '-')), csv: csv || (r => r[k] ?? '') });
-    let lineupRows = null, draftRows = null, moveRows = null, nflOpp = null, nflTeams = [];
+    let lineupRows = null, faRows = null, draftRows = null, moveRows = null, nflOpp = null, nflTeams = [];
     // season|week|team -> that week's NFL opponent (none on a bye)
     const nflSchedule = async () => {
         if (nflOpp) return nflOpp;
@@ -74,6 +76,29 @@
         JOIN players p ON p.player_id = frp.player_id JOIN owners o ON o.owner_id = fr.owner_id
         WHERE frp.actual_points IS NOT NULL`)).map(r => ({ ...r, period: periodOf[`${r.season}|${r.week}|${r.id}`] || 'None',
                                                           started: r.slot !== 'BE' && r.slot !== 'IR' })));
+    // free agents: every player-week on no league roster, in weeks with fantasy games (the Stream Team's pool). The NFL team
+    // comes from that week's opponent in the NFL schedule; a bye week falls back to the player's season / current team.
+    const freeAgents = async () => {
+        if (faRows) return faRows;
+        const opp = await nflSchedule();
+        faRows = (await GT.query(`
+            SELECT pw.season, pw.week, pw.player_id AS pid, p.name, p.position AS pos, pw.points AS pts, pw.projected AS proj, pw.opp,
+                   COALESCE(st.team, pt.team, p.pro_team) AS team
+            FROM player_week_points pw JOIN players p ON p.player_id = pw.player_id
+            LEFT JOIN (${GT.SEASON_TEAM}) st ON st.season = pw.season AND st.pid = pw.player_id
+            LEFT JOIN player_team pt ON pt.player_id = pw.player_id
+            WHERE pw.points IS NOT NULL AND NOT EXISTS (SELECT 1 FROM fantasy_rosters fr JOIN fantasy_roster_players frp ON frp.roster_id = fr.roster_id
+                                                        WHERE fr.season = pw.season AND fr.week = pw.week AND frp.player_id = pw.player_id)`))
+            .filter(r => weekPeriod[`${r.season}|${r.week}`])
+            .map(r => ({ season: r.season, week: r.week, id: 0, mgr: 'Free agent', fa: true, pid: r.pid, name: r.name, pos: r.pos, slot: 'FA',
+                         pts: r.pts, proj: r.proj, nfl: (r.opp && opp[`${r.season}|${r.week}|${r.opp}`]) || r.team,
+                         period: weekPeriod[`${r.season}|${r.week}`], started: false }));
+        return faRows;
+    };
+    // player-week rows for the Roster filter: starters, bench, free agents, or everyone (all three)
+    const rosterOk = (r, f) => f.lineup === 'all' || (f.lineup === 'fa' ? r.fa : f.lineup === 'bench' ? !r.fa && !r.started : r.started);
+    const playerWeeks = async f => (await lineups()).concat(f.lineup === 'fa' || f.lineup === 'all' ? await freeAgents() : []);
+    const mgrOrFa = (r, season) => r.fa ? '<span class="muted">Free agent</span>' : mgrCell(r.mgr, season);
 
     const VIEWS = {
         'manager-seasons': {
@@ -153,37 +178,38 @@
             }
         },
         'player-seasons': {
-            label: 'Player Seasons', filters: ['season', 'period', 'manager', 'pos', 'q', 'min'], minLabel: 'Min starts', sort: ['pts', -1],
-            note: 'What each NFL player scored in league lineups: started points only, with every manager who started the player combined.',
+            label: 'Player Seasons', filters: ['season', 'period', 'manager', 'pos', 'q', 'lineup', 'min'], minLabel: 'Min games', sort: ['pts', -1],
+            note: 'What each NFL player scored per season, every manager combined. Roster picks the weeks counted: started, on a bench, as a free agent, or all of them.',
             cols: [C('season', 'Season', 6, false), C('name', 'Player', 20, false, r => playerCell(r.pid, r.name)), C('pos', 'Pos', 6, false),
-                   C('mgrs', 'Started by', 18, false), C('starts', 'Starts', 7, true), C('pts', 'Points', 9, true, r => `<b>${f1(r.pts)}</b>`),
-                   C('pps', 'Per start', 8, true, r => f1(r.pps)), C('best', 'Best', 8, true, r => f1(r.best)),
+                   C('mgrs', 'Managers', 18, false), C('starts', 'Games', 7, true), C('pts', 'Points', 9, true, r => `<b>${f1(r.pts)}</b>`),
+                   C('pps', 'Per game', 8, true, r => f1(r.pps)), C('best', 'Best', 8, true, r => f1(r.best)),
                    C('proj', 'Projected', 9, true, r => f1(r.proj)), C('vsProj', '+/- proj', 9, true, r => sgn(r.vsProj))],
             async: true,
             rows: async f => {
                 const groups = {};
-                (await lineups()).filter(r => r.started && inRange(r.season, f) && inPeriod(r.period, f) && (!f.manager || r.id === f.manager) && posOk(r.pos, f) && nameOk(r.name, f))
+                (await playerWeeks(f)).filter(r => rosterOk(r, f) && inRange(r.season, f) && inPeriod(r.period, f) && (!f.manager || r.id === f.manager) && posOk(r.pos, f) && nameOk(r.name, f))
                     .forEach(r => { (groups[`${r.season}|${r.pid}`] = groups[`${r.season}|${r.pid}`] || []).push(r); });
                 return Object.values(groups).map(list => {
                     const z = list[0], pts = list.reduce((t, r) => t + r.pts, 0), proj = list.reduce((t, r) => t + (r.proj || 0), 0);
-                    return { season: z.season, pid: z.pid, name: z.name, pos: z.pos, mgrs: [...new Set(list.map(r => r.mgr))].join(', '),
+                    const mgrs = [...new Set(list.filter(r => !r.fa).map(r => r.mgr))].concat(list.some(r => r.fa) ? ['Free agent'] : []);
+                    return { season: z.season, pid: z.pid, name: z.name, pos: z.pos, mgrs: mgrs.join(', '),
                              starts: list.length, pts, pps: pts / list.length, best: Math.max(...list.map(r => r.pts)), proj, vsProj: pts - proj };
                 }).filter(r => r.starts >= (f.min || 0));
             }
         },
         'player-games': {
             label: 'Player Games', filters: ['season', 'period', 'manager', 'pos', 'q', 'lineup', 'nfl', 'opp'], sort: ['pts', -1], fit: true,
-            note: 'Every player in every league lineup, week by week. Use Lineup to include the bench.',
+            note: 'Every player in every league lineup, week by week. Use Roster to see the bench, free agents, or everyone.',
             cols: [C('season', 'Season', 6, false), C('week', 'Week', 5, true), C('name', 'Player', 22, false, r => playerCell(r.pid, r.name)),
-                   C('pos', 'Pos', 5, false), C('slot', 'Slot', 6, false), C('mgr', 'Manager', 17, false, r => mgrCell(r.mgr, r.season)),
+                   C('pos', 'Pos', 5, false), C('slot', 'Slot', 6, false), C('mgr', 'Manager', 17, false, r => mgrOrFa(r, r.season)),
                    C('pts', 'Points', 8, true, r => `<b>${f1(r.pts)}</b>`), C('proj', 'Projected', 9, true, r => f1(r.proj)),
                    C('vsProj', '+/- proj', 8, true, r => sgn(r.vsProj)), C('nfl', 'NFL', 7, false, r => nflCell(r.nfl)),
                    C('opp', 'Opp', 7, false, r => nflCell(r.opp))],
             async: true,
             rows: async f => {
                 const opp = await nflSchedule();
-                return (await lineups()).filter(r => inRange(r.season, f) && inPeriod(r.period, f) && (!f.manager || r.id === f.manager)
-                        && posOk(r.pos, f) && nameOk(r.name, f) && (f.lineup === 'all' || (f.lineup === 'bench' ? !r.started : r.started))
+                return (await playerWeeks(f)).filter(r => inRange(r.season, f) && inPeriod(r.period, f) && (!f.manager || r.id === f.manager)
+                        && posOk(r.pos, f) && nameOk(r.name, f) && rosterOk(r, f)
                         && (!f.nfl || r.nfl === f.nfl) && (!f.opp || opp[`${r.season}|${r.week}|${r.nfl}`] === f.opp))
                     .map(r => ({ ...r, opp: opp[`${r.season}|${r.week}|${r.nfl}`] || '', vsProj: r.proj == null ? null : r.pts - r.proj }));
             }
@@ -287,7 +313,7 @@
         period: () => `<label class="sx-f"><span>Games</span><select class="select" data-f="period">${opt('regular', 'Regular season', f.period)}${opt('playoffs', 'Playoffs', f.period)}${opt('all', 'All games', f.period)}</select></label>`,
         manager: () => `<label class="sx-f"><span>Manager</span><select class="select" data-f="manager">${opt(0, 'All managers', f.manager)}${managers.map(m => opt(m.id, m.name, f.manager)).join('')}</select></label>`,
         pos: () => `<label class="sx-f"><span>Position</span><select class="select" data-f="pos">${opt('', 'All', f.pos)}${['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'P', 'D/ST', 'HC'].map(p => opt(p, p, f.pos)).join('')}</select></label>`,
-        lineup: () => `<label class="sx-f"><span>Lineup</span><select class="select" data-f="lineup">${opt('started', 'Starters', f.lineup)}${opt('bench', 'Bench', f.lineup)}${opt('all', 'Everyone', f.lineup)}</select></label>`,
+        lineup: () => `<label class="sx-f"><span>Roster</span><select class="select" data-f="lineup">${opt('started', 'Starters', f.lineup)}${opt('bench', 'Bench', f.lineup)}${opt('fa', 'Free agents', f.lineup)}${opt('all', 'Everyone', f.lineup)}</select></label>`,
         result: () => `<label class="sx-f"><span>Result</span><select class="select" data-f="result">${opt('', 'Any', f.result)}${opt('W', 'Wins', f.result)}${opt('L', 'Losses', f.result)}${opt('T', 'Ties', f.result)}</select></label>`,
         round: () => `<label class="sx-f"><span>Round</span><select class="select" data-f="round">${opt('', 'All', f.round)}${Array.from({ length: 20 }, (_, i) => opt(i + 1, i + 1, f.round)).join('')}</select></label>`,
         kind: () => `<label class="sx-f"><span>Move</span><select class="select" data-f="kind">${opt('', 'All', f.kind)}${opt('PICKUP', 'Pickups', f.kind)}${opt('DROP', 'Drops', f.kind)}${opt('TRADE', 'Trades', f.kind)}</select></label>`,
