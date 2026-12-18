@@ -10,6 +10,7 @@
     SITE.subHeader({ crumbs: [['Managers', url('pages/managers/index.html')], ['Rankings']],
                      tabs: [{ label: 'All Managers', href: url('pages/managers/index.html') },
                             { label: 'Rankings', href: url('pages/managers/rankings.html'), active: true },
+                            { label: 'Matchup Calculator', href: url('pages/managers/matchup-calculator.html') },
                             { label: 'Where We Marched', href: url('pages/managers/where-we-marched.html') },
                             { label: 'League Overview', href: url('pages/past-seasons/overview.html') }] });
     SITE.hero({ title: 'Manager Rankings', size: 'short', dots: false, image: 'background-3.png',
