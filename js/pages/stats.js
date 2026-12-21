@@ -141,8 +141,8 @@
             }
         },
         'games': {
-            label: 'Games', filters: ['season', 'period', 'manager'], sort: ['ws', -1],
-            note: "Every game once: winner, loser, both scores and where each ranked among that week's scores. Manager matches either side. Click a row for the game center.",
+            label: 'Games', filters: ['season', 'period', 'manager', 'score'], sort: ['ws', -1],
+            note: "Every game once: winner, loser, both scores and where each ranked among that week's scores. Manager matches either side; the score range applies to that manager's score (with all managers, to either side's). Click a row for the game center.",
             cols: [C('season', 'Season', 7, false), C('week', 'Week', 6, true), C('round', 'Round', 14, false),
                    C('winner', 'Winner', 16, false, r => mgrCell(r.winner, r.season)), C('loser', 'Loser', 16, false, r => r.loser ? mgrCell(r.loser, r.season) : '-'),
                    C('ws', 'Winner score', 9, true, r => `<b>${f2(r.ws)}</b>`, r => f2(r.ws)), C('ls', 'Loser score', 9, true, r => f2(r.ls), r => f2(r.ls)),
@@ -154,6 +154,11 @@
                 const byKey = new Map(games.map(g => [`${g.gameId}|${g.id}`, g]));
                 return games.filter(g => g.oppId && (g.pf > g.pa || (g.pf === g.pa && g.id < g.oppId)))
                     .filter(g => inRange(g.season, f) && inPeriod(g.period, f) && (!f.manager || g.id === f.manager || g.oppId === f.manager))
+                    .filter(g => { // score range: the chosen manager's own score, or either side's with all managers
+                        const lo = f.smin === '' ? -Infinity : Number(f.smin), hi = f.smax === '' ? Infinity : Number(f.smax);
+                        if (lo === -Infinity && hi === Infinity) return true;
+                        const ok = v => v >= Math.min(lo, hi) && v <= Math.max(lo, hi);
+                        return f.manager ? ok(g.id === f.manager ? g.pf : g.pa) : ok(g.pf) || ok(g.pa); })
                     .map(g => { const o = byKey.get(`${g.gameId}|${g.oppId}`) || {};
                         return { gameId: g.gameId, season: g.season, week: g.week, round: GT.periodLabel(g.period, g.week).replace(/ W\d+$/, ''),
                                  winner: g.mgr, loser: g.opp, ws: g.pf, ls: g.pa, margin: g.pf - g.pa, tie: g.pf === g.pa, wr: g.rank, lr: o.rank }; });
@@ -280,7 +285,7 @@
     const viewKey = VIEWS[param('view')] ? param('view') : 'manager-seasons';
     const view = VIEWS[viewKey];
     const managers = b.owners.slice().sort((x, y) => x.name.localeCompare(y.name));
-    const f = { from: allSeasons[allSeasons.length - 1], to: allSeasons[0], period: 'regular', manager: 0, pos: '', q: '', min: view.minDefault || 0, lineup: 'started', result: '', round: '', kind: '', nfl: '', opp: '' };
+    const f = { from: allSeasons[allSeasons.length - 1], to: allSeasons[0], period: 'regular', manager: 0, pos: '', q: '', min: view.minDefault || 0, lineup: 'started', result: '', round: '', kind: '', nfl: '', opp: '', smin: '', smax: '' };
     let sort = { key: view.sort[0], dir: view.sort[1] };
     let page = 1;
     // shareable links: every filter and the sort live in the URL (only what differs from the defaults)
@@ -320,6 +325,8 @@
         nfl: () => `<label class="sx-f"><span>NFL team</span><select class="select" data-f="nfl">${opt('', 'All', f.nfl)}${nflTeams.map(t => opt(t, t, f.nfl)).join('')}</select></label>`,
         opp: () => `<label class="sx-f"><span>NFL opponent</span><select class="select" data-f="opp">${opt('', 'All', f.opp)}${nflTeams.map(t => opt(t, t, f.opp)).join('')}</select></label>`,
         min: () => `<label class="sx-f"><span>${view.minLabel}</span><select class="select" data-f="min">${[0, 5, 10, 14, 25, 50, 75, 100].map(n => opt(n, n ? `${n}+` : 'Any', f.min)).join('')}</select></label>`,
+        score: () => `<label class="sx-f sx-score"><span>Score from</span><input type="number" inputmode="decimal" step="0.1" data-f="smin" placeholder="Any" value="${esc(f.smin)}"></label>
+                      <label class="sx-f sx-score"><span>Score to</span><input type="number" inputmode="decimal" step="0.1" data-f="smax" placeholder="Any" value="${esc(f.smax)}"></label>`,
         q: () => `<label class="sx-f sx-q"><span>Player</span><input type="search" data-f="q" placeholder="Search..." value="${esc(f.q)}" autocomplete="off"></label>`
     };
     if (view.filters.includes('nfl')) await nflSchedule();                          // the team dropdowns need the team list

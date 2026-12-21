@@ -20,7 +20,7 @@
                          counterparty_owner_id AS cid, note FROM transaction_moves`),
         GT.query(`SELECT move_id AS id, player_id AS pid, direction AS dir FROM transaction_move_players`)]);
     const TT = TTREE.index(ttMoves, ttPlayers);
-    const treeHref = id => url(`pages/past-seasons/trade-tree.html?move=${id}`);
+    const treeHref = id => TTREE.href(TT.moves[id]);
     // Transactions = the trades section, then the free agency section, on one page (each runs in its own container)
     content.innerHTML = `<div class="wrap page-pad tx-head" style="margin-top:34px"><div class="eyebrow">Transactions</div><h2 class="section-title">Trades</h2></div>
         <div id="tx-trades"></div>

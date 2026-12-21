@@ -28,10 +28,11 @@
             { key: 'trade-calculator', label: 'Trade Calculator', href: 'pages/players/trade-calculator.html', menuOnly: true }   // menu + the Players index tabs
         ] },
         { key: 'recordbook', label: 'Recordbook', href: 'pages/recordbook/league-records.html', children: [
-            { key: 'league-records', label: 'League Records', href: 'pages/recordbook/league-records.html' },
-            { key: 'single-season', label: 'Single Season', href: 'pages/recordbook/single-season.html' },
-            { key: 'single-game', label: 'Single Game', href: 'pages/recordbook/single-game.html' },
+            { key: 'league-records', label: 'League Records', href: 'pages/recordbook/league-records.html', heroTab: true },
+            { key: 'single-season', label: 'Single Season', href: 'pages/recordbook/single-season.html', heroTab: true },
+            { key: 'single-game', label: 'Single Game', href: 'pages/recordbook/single-game.html', heroTab: true },
             { key: '200-club', label: '200 Club', href: 'pages/recordbook/200-club.html' },
+            { key: 'sub-club', label: 'Sub Club', href: 'pages/recordbook/sub-club.html' },
             { key: 'record-vs-playoffs', label: 'Record vs. Playoffs', href: 'pages/recordbook/record-vs-playoffs.html' },
             { key: 'scorigami', label: 'Scorigami', href: 'pages/recordbook/scorigami.html' },
             { key: 'cumulative', label: 'Cumulative Points', href: 'pages/recordbook/cumulative.html' }
@@ -184,7 +185,7 @@
     // Section tabs straight from the site map (adds ?m= / ?id= where the page needs one)
     function sectionTabs(sectionKey, activeKey, id) {
         const group = SITE_MAP.find(g => g.key === sectionKey);
-        return group.children.filter(c => !c.menuOnly).map(c => ({
+        return group.children.filter(c => !c.menuOnly && !c.heroTab).map(c => ({   // heroTab: shown as the hero's switch instead (recordbook)
             label: c.tab || c.label,
             href: url(c.href) + ((c.needs || c.carry) && id ? `?${c.needs || c.carry}=${encodeURIComponent(id)}` : ''),
             active: c.key === activeKey

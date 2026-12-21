@@ -169,6 +169,12 @@ body[data-section="players"] .card-row{margin-top:-70px}
 .hero-season{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .hero-season > span{font-size:9.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#fff}
 .hero-season .select{min-width:150px;color:var(--ink)}   /* the hero sets white text; the dropdown keeps the normal dark text */
+.hero-switch{display:grid;grid-template-columns:repeat(3,148px);border:1px solid rgba(255,255,255,.55);background:rgba(0,0,0,.35)}   /* Record Book: three equal buttons */
+.hero-switch a{display:grid;place-items:center;height:40px;padding:0 8px;text-align:center;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;line-height:1.15;color:#fff}
+.hero-switch a + a{border-left:1px solid rgba(255,255,255,.3)}
+.hero-switch a:hover{background:rgba(255,255,255,.14)}
+.hero-switch a.on{background:#fff;color:#111}
+@media (max-width:600px){ .hero-tools:has(.hero-switch){left:20px} .hero-switch{grid-template-columns:repeat(3,minmax(0,1fr))} }
 .hero.compact{height:300px}
 .hero.compact .hero-dots{display:none}
 .hero.short{height:260px}
@@ -787,6 +793,8 @@ img[src$="nfl-logos/nyj.png"]{filter:brightness(0) saturate(100%) invert(24%) se
 .sx-f span{font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .sx-f .select{min-width:96px}
 .sx-f input{height:var(--ctl-h);width:190px;border:1px solid var(--line);background:var(--surface);padding:0 12px;font:inherit;font-size:12px}
+.sx-f.sx-score input{width:96px;color:var(--ink)}   /* Stat Finder · Games: score range, fixed width */
+@media (max-width:900px){ .sx-f.sx-score input{width:100%} }
 .sx-reset{height:var(--ctl-h);padding:0 14px;border:1px solid var(--line);background:none;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .sx-reset:hover{border-color:var(--ink)}
 .sx-actions{display:flex;gap:8px;align-items:center}
@@ -799,6 +807,7 @@ img[src$="nfl-logos/nyj.png"]{filter:brightness(0) saturate(100%) invert(24%) se
     .sx-bar .sx-q{order:99;flex:1 1 120px;margin-left:auto}
     .sx-bar .sx-q input{width:100%}
     .sx-bar .sx-f span{white-space:nowrap}
+    .sx-bar .sx-score{flex:0 0 96px}
     .sx-bar .sx-f:has(> [data-f="pos"]),.sx-bar .sx-f:has(> [data-f="lineup"]),
     .sx-bar .sx-f:has(> [data-f="nfl"]),.sx-bar .sx-f:has(> [data-f="opp"]){flex:0 0 112px}   /* one width for these four */
 }
@@ -2990,6 +2999,28 @@ a.tc-card:hover{background:var(--hover)}
 @media (max-width:600px){ .tc-head{grid-template-columns:1fr} .tc-wall{grid-template-columns:repeat(2,minmax(0,1fr))} .tc-cards,.tc-close{grid-template-columns:1fr}
     .tc-tiles.stat-tiles.tiles-4{grid-template-columns:repeat(2,minmax(0,1fr))} .tc-tiles .stat-tile{height:132px} .tc-big{font-size:84px;top:64px} .tc-logo{width:84px;height:84px} }
 
+/* 200 Club / Sub Club · streak record (render200Club): record card + the next three, fixed heights */
+.tc-streaks{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;height:336px}
+.tc-st-rec{position:relative;overflow:hidden;display:block;height:336px;color:#fff;
+    background:radial-gradient(ellipse at 62% 40%,transparent 25%,rgba(0,0,0,.42) 100%),linear-gradient(160deg,var(--tc) 0%,color-mix(in srgb,var(--tc) 55%,#000) 100%)}
+.tc-st-rec::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.06) 0 2px,transparent 2px 11px);pointer-events:none}
+.tc-st-big{position:absolute;left:22px;top:70px;z-index:2;display:flex;align-items:baseline;gap:14px;font-family:var(--display);font-weight:800;font-size:150px;line-height:1;text-shadow:0 6px 24px rgba(0,0,0,.35)}
+.tc-st-big small{font-size:30px;letter-spacing:.06em;text-transform:uppercase;text-shadow:none;opacity:.9}
+.tc-st-list{display:grid;grid-template-rows:repeat(3,104px);gap:12px}
+.tc-streak{display:grid;grid-template-columns:84px 64px minmax(0,1fr);gap:14px;align-items:center;height:104px;padding-right:16px;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--tc);color:var(--ink)}
+a.tc-streak:hover{background:var(--hover)}
+.tc-st-n{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--display);font-weight:800;font-size:40px;line-height:1;color:var(--tcd,var(--tc))}
+.tc-st-n small{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.tc-st-miss{border-style:dashed;border-left-style:solid}
+.tc-st-miss .tc-st-n{font-size:28px}
+/* Sub Club: same page, the cold colours */
+.tc-low .tc-badge{background:radial-gradient(circle at 35% 30%,#5f6875,#353b46 60%,#181b20)}
+.tc-low .tc-s-bar span{background:linear-gradient(180deg,#d9534f,#8f2522)}
+.tc-low .tc-card::after{content:"SUB"}
+.tc-low .tc-first .tc-place-n{background:linear-gradient(160deg,#8a94a3,#4a5260);color:#fff}
+@media (max-width:900px){ .tc-streaks{grid-template-columns:1fr;height:auto} .tc-st-big{font-size:110px} }
+@media (max-width:600px){ .tc-st-big{font-size:84px;top:64px} .tc-st-big small{font-size:22px} }
+
 /* ---------------------------------------------------------------- Managers: Matchup Calculator (js/pages/matchup.js) */
 .mu-setup{display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1fr);gap:0;align-items:stretch;margin-top:28px}
 .mu-pick{margin-top:0;height:186px;display:flex;flex-direction:column;gap:12px;padding:16px 18px}
@@ -3306,3 +3337,16 @@ a.tc-card:hover{background:var(--hover)}
 .td-player > .td-wm{width:190px;height:190px;opacity:.14}
 [data-theme="dark"] .td-edges path{stroke:color-mix(in srgb,var(--tc) 55%,#fff)}
 .td-player > .td-wm{width:380px;height:380px;opacity:.24;right:calc(8% - 26px)}
+/* Trade Tree PNG export frame (built off screen, drawn by html-to-image, then removed) */
+.td-export{position:fixed;left:0;top:0;z-index:2147483000;overflow:hidden;background-color:var(--bg);
+    background-image:radial-gradient(color-mix(in srgb,var(--muted) 35%,transparent) 1px,transparent 1px);background-size:22px 22px}
+.td-export-head{position:absolute;left:48px;right:48px;top:36px;height:72px;display:flex;align-items:center;gap:16px;border-bottom:4px solid var(--tc);padding-bottom:12px}
+.td-export-head img{width:56px;height:56px;object-fit:contain}
+.td-export-head b{display:block;font-family:var(--display);font-weight:800;font-size:34px;line-height:1;text-transform:uppercase;color:var(--ink)}
+.td-export-head small{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.td-export-head span{margin-left:auto;font-family:var(--display);font-weight:800;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.td-zoom .td-png{background:var(--dark);color:#fff;border-color:var(--dark)}
+.td-export-cover{position:fixed;inset:0;z-index:2147483001;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-family:var(--display);font-weight:800;font-size:28px;letter-spacing:.08em;text-transform:uppercase}
+.td-edges.td-over{z-index:3}
+.td-edges.td-over path{opacity:1}
+.td-edges.td-over path.casing{stroke:var(--bg);stroke-width:7;opacity:.9}

@@ -43,5 +43,8 @@ window.TTREE = (function () {
         }
         return { moves, sorted, after, partnerOf, leaving, laterTrades, hasTree: id => laterTrades(id).length > 0 };
     }
-    return { index, reversed };
+    // tree links use a key that survives database rebuilds (move ids are renumbered on every migration):
+    // the transaction id, the tree owner and the effective week (one transaction id can hold two roster-swap trades)
+    const href = m => SITE.url(`pages/past-seasons/trade-tree.html?tx=${encodeURIComponent(m.tx)}&o=${m.oid}&w=${m.week}`);
+    return { index, reversed, href };
 })();

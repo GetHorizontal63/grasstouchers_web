@@ -6,11 +6,33 @@
     const { esc, url } = SITE;
     const page = document.body.dataset.page;
     const content = document.getElementById('content');
+    const SITE_MAP_REC = () => SITE.SITE_MAP.find(g => g.key === 'recordbook').children.filter(c => c.heroTab);
     const TAB_LABEL = { 'league-records': 'League Records', 'single-game': 'Single Game', 'single-season': 'Single Season',
-                        'record-vs-playoffs': 'Record vs. Playoffs', scorigami: 'Scorigami', cumulative: 'Cumulative Points', '200-club': '200 Club' };
+                        'record-vs-playoffs': 'Record vs. Playoffs', scorigami: 'Scorigami', cumulative: 'Cumulative Points', '200-club': '200 Club', 'sub-club': 'Sub Club' };
     SITE.subHeader({ crumbs: [['Recordbook', url('pages/recordbook/league-records.html')], [TAB_LABEL[page]]],
                      tabs: SITE.sectionTabs('recordbook', page) });
-    SITE.hero({ title: 'Record Book', size: 'short', dots: false, image: 'background-4.png', meta: [TAB_LABEL[page]] });
+    // League Records / Single Season / Single Game: a three-way switch in the hero (keeps the sub menu short)
+    const heroSwitch = `<nav class="hero-switch" aria-label="Records">${SITE_MAP_REC().map(c =>
+        `<a href="${url(c.href)}"${c.key === page ? ' class="on" aria-current="page"' : ''}>${esc(c.label)}</a>`).join('')}</nav>`;
+    SITE.hero({ title: 'Record Book', size: 'short', dots: false, image: 'background-4.png', meta: [TAB_LABEL[page]], tools: heroSwitch });
+    // the switch's bottom sits level with the bottom of the page name under the title (its baseline: capitals have no
+    // descent). Phones keep it at the top, full width.
+    (function alignSwitch() {
+        const tools = document.querySelector('#hero .hero-tools'), meta = document.querySelector('#hero .hero-meta > div');
+        if (!tools || !meta) return;
+        const place = () => {
+            if (innerWidth <= 600) { tools.style.top = ''; return; }
+            const mark = document.createElement('span');
+            mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+            meta.appendChild(mark);
+            const base = mark.getBoundingClientRect().top - document.getElementById('hero').getBoundingClientRect().top;
+            mark.remove();
+            tools.style.top = `${Math.round(base - tools.offsetHeight)}px`;
+        };
+        place();
+        addEventListener('resize', place);
+        if (document.fonts) document.fonts.ready.then(place);
+    })();
     await GT.load();
 
     // ------------------------------------------------------------------ record cards (static ones from the old page)
@@ -1270,7 +1292,24 @@
     // Podium (top 3), the members wall (every manager: how many, their best, the ones still waiting), a season strip,
     // the near misses (195-199.9), then every 200-point game as a card. Colours: the main colour of each manager's logo
     // (GT.logoColors), the favourite NFL team's colour only when the logo has none. deep = darkened for white text.
-    function render200Club(rows, byeRows, logoCol) {
+    // The Sub Club (sub-club page) is the same page turned upside down: every score under 100, lowest first.
+    // Both pages also carry the streak record: the most weeks in a row in the club (one manager, one season, bye weeks
+    // count as a week).
+    function render200Club(rows, byeRows, logoCol, low) {
+        const M = low ? { line: 100, inn: s => s < 100, better: (x, y) => x.score - y.score, nearLo: 100, nearHi: 105,
+                          what: 'sub-100 score', whats: 'sub-100 scores', badge: 'Sub', title: 'The Sub Club',
+                          copy: 'Every time a manager put up less than 100 in a week',
+                          tag: 'The record low · #1', joined: 'First in', near: 'Just escaped · 100 to 104.9',
+                          nearTxt: g => `${f1(g.score - 100)} clear`, every: 'Every sub-100 score · lowest first',
+                          wait: 'Never been in · closest first', waitTxt: b => `Worst ${f1(b.score)}: ${f1(b.score - 100)} clear`,
+                          rec: 'Record when under 100', none: 'Nobody has scored under 100 yet.' }
+                      : { line: 200, inn: s => s >= 200, better: (x, y) => y.score - x.score, nearLo: 195, nearHi: 200,
+                          what: '200-point score', whats: '200-point scores', badge: '200', title: 'The 200 Club',
+                          copy: 'Every time a manager put up 200 or more in a week',
+                          tag: 'The record · #1', joined: 'Joined', near: 'So close · 195 to 199.9',
+                          nearTxt: g => `${f1(200 - g.score)} short`, every: 'Every 200-point score · highest first',
+                          wait: 'Still waiting · closest first', waitTxt: b => `Best ${f1(b.score)}: ${f1(200 - b.score)} short`,
+                          rec: 'Record when scoring 200', none: 'Nobody has scored 200 yet.' };
         const fallback = n => GT.teamColor(GT.fanTeam(n)) || 'var(--accent)';
         const color = n => (logoCol[n] && logoCol[n].p) || fallback(n);
         const deep = n => (logoCol[n] && logoCol[n].deep) || fallback(n);
@@ -1280,7 +1319,7 @@
             season: r.Season, week: r.Week, period: r['Season Period'], id: r['Game ID'] }));
         const byes = byeRows.map(y => ({ name: y.name, score: y.score, season: y.season, week: y.week, bye: y.bracket }));
         const every = games.concat(byes);
-        const club = every.filter(g => g.score >= 200).sort((x, y) => y.score - x.score || y.season - x.season || y.week - x.week);
+        const club = every.filter(g => M.inn(g.score)).sort((x, y) => M.better(x, y) || y.season - x.season || y.week - x.week);
         const when = g => g.bye ? `${g.season} · Week ${g.week}` : `${g.season} · ${GT.periodLabel(g.period, g.week)}`;
         const href = g => g.id ? GT.gameHref(g.id) : GT.managerHref(g.name, g.season);
         const vs = g => g.bye ? (g.bye === 'Championship' ? 'Championship bye: no opponent' : 'Bye week: no opponent')
@@ -1291,9 +1330,9 @@
         const names = [...new Set(games.map(g => g.name))];
         const members = names.map(n => {
             const mine = every.filter(g => g.name === n), in200 = club.filter(g => g.name === n);
-            const best = mine.reduce((m, g) => g.score > m.score ? g : m, { score: -1 });
+            const best = mine.reduce((m, g) => M.better(g, m) < 0 ? g : m);   // closest they have come (best, or for the Sub Club worst)
             return { name: n, n: in200.length, best, first: in200.length ? in200.reduce((m, g) => g.season < m.season || (g.season === m.season && g.week < m.week) ? g : m) : null };
-        }).sort((x, y) => y.n - x.n || y.best.score - x.best.score);
+        }).sort((x, y) => y.n - x.n || M.better(x.best, y.best));
         const inClub = members.filter(m => m.n), waiting = members.filter(m => !m.n);
 
         // ---- headline numbers
@@ -1301,9 +1340,9 @@
         const latest = club.slice().sort((x, y) => y.season - x.season || y.week - x.week)[0];
         const tile = (v, l, s) => `<div class="stat-tile"><div class="v">${v}</div><div class="l">${l}</div><div class="s">${s}</div></div>`;
         const tiles = `<div class="stat-tiles tiles-4 tc-tiles">
-            ${tile(club.length, '200-point scores', `${played.length} in games · ${club.length - played.length} on a bye`)}
+            ${tile(club.length, M.whats, `${played.length} in games · ${club.length - played.length} on a bye`)}
             ${tile(`${inClub.length}<small> / ${members.length}</small>`, 'Club members', 'managers with at least one')}
-            ${tile(played.length ? `${won}-${played.length - won}` : '-', 'Record when scoring 200', played.length ? `${Math.round(won / played.length * 100)}% of those games won` : '')}
+            ${tile(played.length ? `${won}-${played.length - won}` : '-', M.rec, played.length ? `${Math.round(won / played.length * 100)}% of those games won` : '')}
             ${tile(latest ? f1(latest.score) : '-', 'Latest', latest ? `${esc(latest.name)} · ${esc(when(latest))}` : '')}</div>`;
 
         // ---- podium: the top three
@@ -1311,7 +1350,7 @@
         const podium = g1 ? `<div class="tc-podium">
             <a class="tc-crown" href="${href(g1)}" style="--tc:${deep(g1.name)}">
                 <img class="tc-wm" src="${GT.logo(g1.name)}" alt="">
-                <span class="tc-tag">The record · #1</span>
+                <span class="tc-tag">${M.tag}</span>
                 <span class="tc-logo"><img src="${GT.logo(g1.name)}" alt=""></span>
                 <span class="tc-big">${f1(g1.score)}</span>
                 <span class="tc-who"><b>${esc(g1.name)}</b><em>${vs(g1)} · ${esc(when(g1))}</em></span>
@@ -1328,7 +1367,7 @@
             <span class="tc-m-logo"><img src="${GT.logo(m.name)}" alt=""></span>
             <span class="tc-m-n">${m.n ? `×${m.n}` : '0'}</span>
             <b>${esc(m.name)}</b>
-            <small>${m.n ? `Joined ${m.first.season} W${m.first.week}` : `Best ${f1(m.best.score)}: ${f1(200 - m.best.score)} short`}</small></a>`;
+            <small>${m.n ? `${M.joined} ${m.first.season} W${m.first.week}` : M.waitTxt(m.best)}</small></a>`;
 
         // ---- by season
         const seasons = [...new Set(every.map(g => g.season))].sort((x, y) => x - y);
@@ -1340,8 +1379,48 @@
                 <div class="tc-s-logos">${list.slice(0, 8).map(g => `<img src="${GT.logo(g.name)}" alt="" title="${esc(`${g.name} ${f1(g.score)} · ${when(g)}`)}">`).join('')}${list.length > 8 ? `<i>+${list.length - 8}</i>` : ''}</div></div>`;
         };
 
-        // ---- so close: 195-199.9
-        const close = every.filter(g => g.score >= 195 && g.score < 200).sort((x, y) => y.score - x.score).slice(0, 8);
+        // ---- so close: 195-199.9 (Sub Club: just escaped, 100-104.9)
+        const close = every.filter(g => g.score >= M.nearLo && g.score < M.nearHi).sort((x, y) => M.better(x, y)).slice(0, 8);
+
+        // ---- streaks: weeks in a row in the club, per manager and season (games and byes in week order)
+        const streaks = [];
+        names.forEach(n => [...new Set(every.filter(g => g.name === n).map(g => g.season))].forEach(season => {
+            const wk = every.filter(g => g.name === n && g.season === season).sort((x, y) => x.week - y.week);
+            let run = [];
+            const flush = () => { if (run.length) streaks.push({ name: n, season, games: run }); run = []; };
+            wk.forEach((g, i) => { if (M.inn(g.score) && (!run.length || g.week === run[run.length - 1].week + 1)) run.push(g);
+                                   else { flush(); if (M.inn(g.score)) run.push(g); } });
+            flush();
+        }));
+        const avg = st => st.games.reduce((t, g) => t + g.score, 0) / st.games.length;
+        streaks.sort((x, y) => y.games.length - x.games.length || (low ? avg(x) - avg(y) : avg(y) - avg(x)));
+        const topStreaks = streaks.filter(st => st.games.length >= 2).slice(0, 7);
+        const rec = streaks[0];
+        const span = st => `${st.season} · Week\u00a0${st.games[0].week}${st.games.length > 1 ? `\u2011${st.games[st.games.length - 1].week}` : ''}`;   // never breaks inside the range
+        const streakRow = (st, i) => `<a class="tc-streak" href="${GT.managerHref(st.name, st.season)}" style="--tc:${color(st.name)};--tcd:${deep(st.name)}">
+            <span class="tc-st-n">${st.games.length}<small>straight</small></span><span class="tc-place-logo"><img src="${GT.logo(st.name)}" alt=""></span>
+            <span class="tc-place-who"><small>#${i + 2} · ${esc(span(st))}</small><b>${esc(st.name)}</b>
+                <em>${st.games.map(g => f1(g.score)).join(' · ')} · avg ${f1(avg(st))}</em></span></a>`;
+        // when there are fewer than three other streaks, the rest of the column: the nearest misses (a club week, then the
+        // closest the next week came to the line without making it)
+        const nearly = [];
+        every.filter(g => M.inn(g.score)).forEach(g => {
+            const nx = every.find(h => h.name === g.name && h.season === g.season && h.week === g.week + 1);
+            if (nx && !M.inn(nx.score)) nearly.push({ g, nx, gap: Math.abs(nx.score - M.line) });
+        });
+        nearly.sort((x, y) => x.gap - y.gap);
+        const nearRow = ({ g, nx, gap }) => `<a class="tc-streak tc-st-miss" href="${href(nx)}" style="--tc:${color(g.name)};--tcd:${deep(g.name)}">
+            <span class="tc-st-n">${f1(gap)}<small>${low ? 'clear' : 'short'}</small></span><span class="tc-place-logo"><img src="${GT.logo(g.name)}" alt=""></span>
+            <span class="tc-place-who"><small>Nearly back-to-back · ${esc(`${g.season} · Week\u00a0${g.week}\u2011${nx.week}`)}</small><b>${esc(g.name)}</b>
+                <em>${f1(g.score)}, then ${f1(nx.score)}</em></span></a>`;
+        const streakBlock = rec ? `<div class="tc-streaks">
+            <a class="tc-st-rec" href="${GT.managerHref(rec.name, rec.season)}" style="--tc:${deep(rec.name)}">
+                <img class="tc-wm" src="${GT.logo(rec.name)}" alt="">
+                <span class="tc-tag">The streak record</span>
+                <span class="tc-st-big">${rec.games.length}<small>week${rec.games.length === 1 ? '' : 's'} in a row</small></span>
+                <span class="tc-who"><b>${esc(rec.name)}</b><em>${esc(span(rec))} · ${rec.games.map(g => f1(g.score)).join(' · ')} · avg ${f1(avg(rec))}</em></span>
+            </a>
+            <div class="tc-st-list">${topStreaks.slice(1, 4).map(streakRow).join('')}${nearly.slice(0, Math.max(0, 3 - topStreaks.slice(1, 4).length)).map(nearRow).join('')}</div></div>` : '';
 
         // ---- every 200-point game
         const card = (g, i) => `<a class="tc-card${g.bye ? ' tc-bye' : ''}" href="${href(g)}" style="--tc:${color(g.name)};--tcd:${deep(g.name)}">
@@ -1349,24 +1428,25 @@
             <span class="tc-c-mid"><img src="${GT.logo(g.name)}" alt=""><b>${esc(g.name)}</b><span class="tc-c-score">${f1(g.score)}</span></span>
             <span class="tc-c-foot">${g.bye ? `<span class="tc-chip">Bye</span>` : `<span class="tc-chip ${g.score > g.oppScore ? 'tc-w' : 'tc-l'}">${g.score > g.oppScore ? 'W' : g.score < g.oppScore ? 'L' : 'T'}</span>`}<span>${vs(g)}</span></span></a>`;
 
-        return `<section class="tc-head">
-                <div class="tc-badge"><span>200</span><small>Club</small></div>
-                <div><div class="eyebrow">Record Book</div><h2 class="section-title">The 200 Club</h2>
-                    <p class="section-copy">Every time a manager put up 200 or more in a week, from ${seasons[0] || '-'} on. Games and bye weeks both count: a bye has no opponent, but the points are real.</p></div>
+        return `<div class="${low ? 'tc-low' : 'tc-high'}"><section class="tc-head">
+                <div class="tc-badge"><span>${M.badge}</span><small>Club</small></div>
+                <div><div class="eyebrow">Record Book</div><h2 class="section-title">${M.title}</h2>
+                    <p class="section-copy">${M.copy}, from ${seasons[0] || '-'} on. Games and bye weeks both count: a bye has no opponent, but the points are real.</p></div>
             </section>
             ${tiles}
-            <div class="acc-label">The podium</div>${podium || '<p class="muted">Nobody has scored 200 yet.</p>'}
+            <div class="acc-label">The podium</div>${podium || `<p class="muted">${M.none}</p>`}
+            ${rec ? `<div class="acc-label">The streak record · most weeks in a row</div>${streakBlock}` : ''}
             <div class="acc-label">The members · ${inClub.length} of ${members.length} managers</div>
             <div class="tc-wall">${inClub.map(memberTile).join('')}</div>
-            ${waiting.length ? `<div class="acc-label">Still waiting · closest first</div>
-                <div class="tc-wall">${waiting.sort((x, y) => y.best.score - x.best.score).map(memberTile).join('')}</div>` : ''}
+            ${waiting.length ? `<div class="acc-label">${M.wait}</div>
+                <div class="tc-wall">${waiting.sort((x, y) => M.better(x.best, y.best)).map(memberTile).join('')}</div>` : ''}
             <div class="acc-label">By season</div>
             <div class="tc-seasons" style="grid-template-columns:repeat(${seasons.length},minmax(0,1fr))">${seasons.map(seasonCol).join('')}</div>
-            ${close.length ? `<div class="acc-label">So close · 195 to 199.9</div>
+            ${close.length ? `<div class="acc-label">${M.near}</div>
                 <div class="tc-close">${close.map(g => `<a class="tc-near" href="${href(g)}" style="--tc:${color(g.name)};--tcd:${deep(g.name)}"><img src="${GT.logo(g.name)}" alt="">
-                    <span><b>${esc(g.name)} ${f1(g.score)}</b><small>${f1(200 - g.score)} short · ${esc(when(g))}</small></span></a>`).join('')}</div>` : ''}
-            <div class="acc-label">Every 200-point score · highest first</div>
-            <div class="tc-cards">${club.map(card).join('')}</div>`;
+                    <span><b>${esc(g.name)} ${f1(g.score)}</b><small>${M.nearTxt(g)} · ${esc(when(g))}</small></span></a>`).join('')}</div>` : ''}
+            <div class="acc-label">${M.every}</div>
+            <div class="tc-cards">${club.map(card).join('')}</div></div>`;
     }
 
     // ================================================================== run only what this sub page needs
@@ -1379,12 +1459,12 @@
             drawCumulative(); cumulativeScale();
             window.addEventListener('resize', () => cumChart && cumChart.resize());
             window.addEventListener('themechange', drawCumulative);
-        } else if (page === '200-club') {
+        } else if (page === '200-club' || page === 'sub-club') {
             const byeRows = await GT.query(`SELECT b.season, b.week, o.display_name AS name, b.bracket, b.team_score AS score
                 FROM team_byes b JOIN owners o ON o.owner_id = b.owner_id WHERE b.final = 1`).catch(() => []);
             const scoreRows = await LeagueDb.scoreRows();
             const logoCol = await GT.logoColors(scoreRows.map(r => r.Team).concat(byeRows.map(y => y.name)).filter(Boolean));
-            content.innerHTML = `<div class="wrap page-pad">${render200Club(scoreRows, byeRows, logoCol)}</div>`;
+            content.innerHTML = `<div class="wrap page-pad">${render200Club(scoreRows, byeRows, logoCol, page === 'sub-club')}</div>`;
         } else if (page === 'scorigami') {
             content.innerHTML = `<div class="wrap page-pad">${renderScorigami(await LeagueDb.scoreRows())}</div>`;
             drawScorigami(); hookScoriTip();
