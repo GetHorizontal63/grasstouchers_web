@@ -69,8 +69,9 @@
     // It sits just before Past Seasons and is the active section whenever a season page shows the current season.
     const CURRENT = { key: 'current', label: 'Current Season', href: 'pages/past-seasons/overview.html' };
     const NAV = [{ key: 'feed', label: 'Stats', href: 'pages/stats.html' },
-                 ...SITE_MAP.filter(g => !g.hidden).flatMap(({ key, label, href }) => key === 'competitions' ? [CURRENT, { key, label, href }] : [{ key, label, href }]),
-                 { key: 'watch', label: 'Watch', href: 'pages/past-seasons/watch.html' }];   // live TV (current season): its own section
+                 ...SITE_MAP.filter(g => !g.hidden).flatMap(({ key, label, href }) => key === 'competitions' ? [CURRENT, { key, label, href }] : [{ key, label, href }])];
+    // Watch (live TV, pages/past-seasons/watch.html) is hidden from the menus; the page still works from its link.
+    // To show it again add back: { key: 'watch', label: 'Watch', href: 'pages/past-seasons/watch.html' }
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const url = path => ROOT + path;
@@ -119,7 +120,7 @@
         <aside class="drawer" id="drawer" aria-label="Site map">
             <div class="drawer-head">${brand(true)}<button class="drawer-close" id="drawer-close" aria-label="Close menu">×</button></div>
             <div class="drawer-top">
-                <a href="${url('index.html')}">Home</a><a href="${url(CURRENT.href)}">Current Season</a><a href="${url('pages/search.html')}">Search</a><a href="${url('pages/stats.html')}">Stats</a><a href="${url('pages/past-seasons/watch.html')}">Watch</a><a href="${url('pages/app.html')}">Get the App</a>
+                <a href="${url('index.html')}">Home</a><a href="${url(CURRENT.href)}">Current Season</a><a href="${url('pages/search.html')}">Search</a><a href="${url('pages/stats.html')}">Stats</a><a href="${url('pages/app.html')}">Get the App</a>
             </div>
             ${SITE_MAP.filter(g => !g.hidden).map(g => `<div class="drawer-group">
                 <a href="${url(g.href)}">${esc(g.label)}</a>

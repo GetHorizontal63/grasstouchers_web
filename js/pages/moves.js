@@ -14,6 +14,13 @@
     }
     const content = document.getElementById('content');
     const b = await GT.load();
+    // trade trees (js/trade-tree-core.js): which trades and pickups had a later trade grow out of them
+    const [ttMoves, ttPlayers] = await Promise.all([
+        GT.query(`SELECT move_id AS id, transaction_id AS tx, kind, season, effective_week AS week, occurred_at AS at, owner_id AS oid,
+                         counterparty_owner_id AS cid, note FROM transaction_moves`),
+        GT.query(`SELECT move_id AS id, player_id AS pid, direction AS dir FROM transaction_move_players`)]);
+    const TT = TTREE.index(ttMoves, ttPlayers);
+    const treeHref = id => url(`pages/past-seasons/trade-tree.html?move=${id}`);
     // Transactions = the trades section, then the free agency section, on one page (each runs in its own container)
     content.innerHTML = `<div class="wrap page-pad tx-head" style="margin-top:34px"><div class="eyebrow">Transactions</div><h2 class="section-title">Trades</h2></div>
         <div id="tx-trades"></div>
@@ -313,7 +320,9 @@
                 return `<article class="tr-card"><div class="tr-head"><span class="pill pill-dark">${t.season} · Wk ${t.week || '-'}</span>
                     <span>${t.at ? GT.fmtDate(new Date(t.at)) : ''}</span><span>${t.evidence === 'espn' ? 'ESPN record' : 'From weekly rosters'}</span>
                     <span class="tr-win">${even ? 'Even trade' : `${esc(t.a.mgr)} won by ${GT.pts(t.margin)}`}</span></div>
-                    <div class="tr-sides">${side(t.a, rows, !even)}${side(t.c, rows, false)}</div></article>`;
+                    <div class="tr-sides">${side(t.a, rows, !even)}${side(t.c, rows, false)}</div>
+                    ${(() => { const n = TT.laterTrades(t.a.id).length; return n ? `<a class="tr-tree" href="${treeHref(t.a.id)}"><span>View trade tree</span><span>${n} later trade${n === 1 ? '' : 's'} grew out of this deal &rarr;</span></a>`
+                                                                     : '<div class="tr-tree none"><span>No trade tree</span><span>Nothing from this deal was traded again</span></div>'; })()}</article>`;
             }).join('') || '<div class="panel"><p class="muted">No trades in this span.</p></div>';
 
             table.set(sides.map(m => ({ ...m, recv: names(m.ins), sent: names(m.outs) })));
@@ -342,6 +351,7 @@
                 <section class="db-tile s7"><header><h3>Where the Points Came From</h3><p>Started points from pickups by position, waiver claims vs free agents</p></header><div class="db-chart" id="c-pos"></div></section>
                 <section class="db-tile s6"><header><h3>Best Pickups</h3><p>Most net started points</p></header><ul class="mv-list" id="fa-best"></ul></section>
                 <section class="db-tile s6"><header><h3>Costliest Cuts</h3><p>Dropped players who scored the most afterwards (any team)</p></header><ul class="mv-list" id="fa-cuts"></ul></section>
+                <section class="db-tile s12"><header><h3>Pickups That Started Trade Trees</h3><p>Players picked up and later traded: click one for every trade that grew out of the pickup</p></header><ul class="mv-list tt-picks" id="fa-trees"></ul></section>
             </div>
             <section class="mv-section"><div class="panel-head"><div><div class="eyebrow">By manager</div><h2 class="section-title">Waiver Wire Report</h2></div></div>
                 <div class="panel sx-panel" id="fa-mgr"></div></section>
@@ -468,6 +478,13 @@
             const cuts = list.flatMap(m => m.outs.map(p => ({ m, p }))).filter(x => (x.p.ros || 0) > 0).sort((x, y) => (y.p.ros || 0) - (x.p.ros || 0)).slice(0, 8);
             byId('fa-cuts').innerHTML = cuts.map(({ m, p }) => li(GT.logo(m.mgr), player(p),
                 `${esc(m.mgr)} · cut ${when(m)}${m.ins.length ? ` · for ${esc(names(m.ins))}` : ''}`, f1(p.ros), ringOf(m, true))).join('') || '<li class="empty">No costly cuts.</li>';
+
+            const treePicks = pick.filter(m => TT.hasTree(m.id)).map(m => ({ m, n: TT.laterTrades(m.id).length }))
+                .sort((x, y) => y.n - x.n || y.m.season - x.m.season || (y.m.week || 0) - (x.m.week || 0));
+            byId('fa-trees').innerHTML = treePicks.map(({ m, n }) => `<li><img src="${GT.logo(m.mgr)}" alt=""><div class="who"><b>${m.ins.map(player).join(', ') || '-'}</b>
+                    <small>${esc(m.mgr)} · ${esc(m.type)} · ${when(m)}</small></div><span class="n">${n} trade${n === 1 ? '' : 's'}</span>
+                    <a class="tt-go" href="${treeHref(m.id)}" title="View trade tree">Tree &rarr;</a></li>`).join('')
+                || '<li class="empty">No pickup in this span was traded later.</li>';
 
             mgrTable.set(lines);
             table.set(list.map(m => ({ ...m, added: names(m.ins), dropped: names(m.outs) })));
