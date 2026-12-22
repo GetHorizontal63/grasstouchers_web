@@ -381,7 +381,7 @@
         const wks = [...new Set(list.map(g => g.week))].sort((x, y) => x - y);
         const byWeek = w => list.filter(g => g.week === w);
         const wkLabel = w => { const g = byWeek(w)[0]; return g.period === 'Regular' ? `Week ${w}` : `Week ${w} · ${GT.PERIOD[g.period] || g.period}`; };
-        const SHORT = { 'Post-WC': 'Play-in', 'Post-WB': 'Playoffs', Championship: 'Final', 'Post-LB': 'Gulag', 'Post-LP': 'Gulag PI', Chumpionship: 'Chump' };
+        const SHORT = { 'Post-WC': 'Play-in', 'Post-WB': 'Playoffs', 'Post-WP': 'Placement', Championship: 'Final', 'Post-LB': 'Gulag', 'Post-LP': 'Gulag PI', Chumpionship: 'Chump' };
         const wkShort = w => { const g = byWeek(w)[0]; return g.period === 'Regular' ? `Wk ${w}` : `Wk ${w} ${SHORT[g.period] || ''}`.trim(); };
         const post = wks.filter(w => byWeek(w)[0].period !== 'Regular').length;
         const avg = l => l.reduce((t, g) => t + g.pf, 0) / (l.length || 1);

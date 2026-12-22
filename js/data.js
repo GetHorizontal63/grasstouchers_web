@@ -5,7 +5,7 @@
                            'jason', 'jeffrey', 'jon', 'justin', 'kevin', 'mario', 'melanie', 'omar', 'patric', 'peter', 'ryan',
                            'sam', 'tucker']);
     const PERIOD = {
-        Regular: 'Regular', 'Post-WC': 'Play-In', 'Post-WB': 'Playoffs', Championship: 'Championship',
+        Regular: 'Regular', 'Post-WC': 'Play-In', 'Post-WB': 'Playoffs', 'Post-WP': 'Placement', Championship: 'Championship',
         'Post-LB': 'Gulag', 'Post-LP': 'Gulag Play-In', Chumpionship: 'Chumpionship'
     };
     let base;

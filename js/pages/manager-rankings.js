@@ -255,11 +255,11 @@
                  draft: x.grade ? `${x.grade} · ${Math.round(x.draft)} pct` : 'no grade', moves: `${sg(x.moves)} pts${r}` }[k];
     }
 
-    const POST_LABEL = { 'Post-WC': 'Play-in', 'Post-WB': 'Playoffs', Championship: 'Championship', 'Post-LB': 'Gulag', 'Post-LP': 'Gulag play-in', Chumpionship: 'Chumpionship' };
+    const POST_LABEL = { 'Post-WC': 'Play-in', 'Post-WB': 'Playoffs', 'Post-WP': 'Placement', Championship: 'Championship', 'Post-LB': 'Gulag', 'Post-LP': 'Gulag play-in', Chumpionship: 'Chumpionship' };
     const WINNERS = ['Post-WC', 'Post-WB', 'Championship'];
     // placement games ('3rd Place', ...) keep their own name; the bar label is a two-letter code
     const postLabel = p => POST_LABEL[p] || `${p} game`;
-    const POST_SHORT = { 'Post-WC': 'PI', 'Post-WB': 'PO', Championship: 'CH', 'Post-LB': 'GU', 'Post-LP': 'GP', Chumpionship: 'CP' };
+    const POST_SHORT = { 'Post-WC': 'PI', 'Post-WB': 'PO', 'Post-WP': 'PL', Championship: 'CH', 'Post-LB': 'GU', 'Post-LP': 'GP', Chumpionship: 'CP' };
     const postShort = p => POST_SHORT[p] || `${parseInt(p, 10) || ''}P`;
     const res = g => g.pf > g.pa ? 'W' : g.pf < g.pa ? 'L' : 'T';
     const best = (list, f) => list.reduce((m, v) => m == null || f(v) > f(m) ? v : m, null);
