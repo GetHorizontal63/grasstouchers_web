@@ -37,10 +37,8 @@
     function frame(view, team, st) {
         const mine = C.isMine(team);
         // with the Members pages beside the views the tab row needs the whole bar: no crumbs then
-        // on the league server's own site: the league menu every league page shares (members-app.js), same order and place
-        SITE.subHeader(SERVER === 'same-origin' && window.FFL && FFL.leagueTabs
-            ? { crumbs: [], tabs: FFL.leagueTabs(view, { leagueId: S.ctx && S.ctx.leagueId, isCommish: C.isCommish() }) }
-            : { crumbs: [['My Team', '#/roster'], [VIEWS.find(v => v[0] === view)[1]]], tabs: VIEWS.map(([k, l]) => ({ label: l, href: href(k), active: k === view })) });
+        SITE.subHeader({ crumbs: SERVER === 'same-origin' ? [] : [['My Team', '#/roster'], [VIEWS.find(v => v[0] === view)[1]]],
+                         tabs: [...VIEWS.map(([k, l]) => ({ label: l, href: href(k), active: k === view })), ...memberTabs()] });
         // the matchup names its own hero ("GABE VS MARIO", like the game center); every other view shows the team
         const h = S.nextHero || { key: 'team' + team.id + ':' + team.name + ':' + team.owner_name, title: team.name, meta: [esc(team.owner_name || ''),
             st ? `${esc(C.record(st))} · ${esc(C.ordinal(st.rank))} in ${esc(st.division || 'the league')}` : '',
@@ -50,6 +48,14 @@
             SITE.hero({ title: h.title, size: 'short', dots: false, image: h.image || 'background-12.png', meta: h.meta });
             S.heroFor = h.key;
         }
+    }
+    // on the league server's own site the Members pages stay in the menu beside the My Team views
+    function memberTabs() {
+        if (SERVER !== 'same-origin') return [];
+        const lid = S.ctx && S.ctx.leagueId ? `?league=${S.ctx.leagueId}` : '';
+        return [['matchups', 'Scoreboard'], ['standings', 'Standings'], ['schedule', 'Schedule'], ['brackets', 'Playoffs'], ['trades', 'Trades'],
+                ['transactions', 'Activity'], ...(C.isCommish() ? [['commissioner', 'Manage League']] : [])]
+            .map(([f, label]) => ({ label, href: `members/${f}.html${lid}` }));
     }
     function signOutLink() {
         // the static site has no account menu: Sign out goes in the util bar after Search, in the bar's own type
@@ -387,10 +393,7 @@
     }
     // Trades: the league's own trade page (js/members-trades.js: offers between any number of teams, drag-and-drop builder,
     // trade analysis, answers, review votes, the commissioner's approve / veto), mounted here instead of a second builder
-    // the draft room's own page: a bar with Back (to the team) and the league's name, then the room
-    const draftHost = () => `<div class="mtd-dpbar"><a class="mtd-dpback" href="${href('roster')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</a>
-        <b>Draft Room</b><span>${C.esc(S.ctx && S.ctx.league ? S.ctx.league.name : '')}</span></div>
-        <div class="gx mtd-gx mtd-draft"><div id="mtd-ffl-draft"><div class="hp-loading">Loading the draft room...</div></div></div>`;
+    const draftHost = () => `<div class="gx mtd-gx mtd-draft"><div id="mtd-ffl-draft"><div class="hp-loading">Loading the draft room...</div></div></div>`;
     async function mountDraft(el) {
         if (!window.FFL || !window.FFL_DRAFT) { el.innerHTML = empty('The draft room isn\'t available here'); return; }
         const c = S.ctx;
@@ -768,8 +771,6 @@
         C.stopTimers();
         if (S.draftStop) { S.draftStop(); S.draftStop = null; }
         cur = parse();
-        // the draft room is a page of its own: the site's header, menus, banner and footer step aside (my-team.css)
-        document.body.classList.toggle('mtd-draftpage', cur.view === 'draft');
         const mine = ++token;
         if (!C.signedIn()) { loginView(); return; }
         root.classList.add('mtd-busy');
