@@ -3,7 +3,7 @@
 (async function () {
     const { esc, url } = SITE;
     const content = document.getElementById('content');
-    const REPO = 'GetHorizontal63/gridiron_android';
+    const REPO = 'GetHorizontal63/grasstouchers_android';
     const STABLE = `https://github.com/${REPO}/releases/latest/download/GrassTouchers.apk`;   // always the newest build
     SITE.subHeader({ crumbs: [['Get the App']], tabs: [] });
     SITE.hero({ title: 'Get the App', size: 'short', dots: false, image: 'background-9.png',

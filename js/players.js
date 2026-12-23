@@ -1,8 +1,11 @@
 /* NFL player data (data/player_stats, built by NEW/python/build_nfl_player_stats.py) */
 window.PS = (() => {
-    const BASE = SITE.url('data/player_stats');
+    // a Gridiron league server serves the same files from its stat history, scored with the league's rules
+    // (window.PLAYER_STATS_URL, set by My Team); otherwise the site's own data/player_stats
+    const base = () => window.PLAYER_STATS_URL || SITE.url('data/player_stats');
     const cache = {};
-    const get = path => cache[path] || (cache[path] = fetch(`${BASE}/${path}`).then(r => { if (!r.ok) throw new Error(path); return r.json(); }));
+    const get = path => { const url = `${base()}/${path}`;
+        return cache[url] || (cache[url] = fetch(url, { credentials: 'same-origin' }).then(r => { if (!r.ok) throw new Error(path); return r.json(); })); };
     const index = () => get('index.json').then(d => d.players);
     const games = () => get('games.json').then(d => d.games);
     const player = id => get(`players/${encodeURIComponent(id)}.json`);
