@@ -346,8 +346,7 @@
         const owners = [...new Set(rows.map(r => r.owner))];
         // Coaching scores go negative and its projections sit near zero, so the ratios break: there it shows points against
         // projection (+/- Proj) and how often the manager started his best-scoring coach (Best start) instead
-        const table = ([name, pos, sub, signed]) => {
-            const lines = owners.map(owner => {
+        const linesOf = ([, pos, , signed]) => owners.map(owner => {
                 const rosters = [...byTeamWeek.entries()].filter(([k]) => k.startsWith(owner + '|')).map(([, roster]) => roster.filter(r => pos.includes(r.position)));
                 const wk = rosters.map(r => RosterMetrics.weekOf(r));
                 let act = 0, proj = 0, projAll = 0, best = 0;
@@ -357,6 +356,9 @@
                 return { owner, fp: act, fpp: signed ? act - projAll : proj > 0 ? 100 * act / proj : null,
                          eff: signed ? (rosters.length ? 100 * bestWeeks / rosters.length : null) : best > 0 ? 100 * act / best : null };
             }).sort((x, y) => y.fp - x.fp);
+        const groupLines = GROUPS.map(linesOf);
+        const table = ([name, , sub, signed], gi) => {
+            const lines = groupLines[gi];
             return `<div class="panel pg-panel"><div class="pg-head"><h3 class="panel-title">${esc(name)}</h3>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
                 <table class="data-table pg-table">${SITE.cols('30px', 'auto', '58px', '64px', '62px')}
                     <thead><tr><th class="num">#</th><th>Manager</th><th class="num">FP</th><th class="num">${signed ? 'vs Proj' : 'FP+'}</th><th class="num">${signed ? 'Best' : 'Eff'}</th></tr></thead>
@@ -367,7 +369,54 @@
         };
         host.innerHTML = `<div class="panel-head"><div><div class="eyebrow">${season} regular season · ${weeks} week${weeks === 1 ? '' : 's'}</div><h2 class="section-title">Position Group Rankings</h2>
                 <p class="section-copy" style="max-width:none">Every manager ranked by the fantasy points their starters scored at each position group. FP+ = those starters' points against their projections (100 = right on projection). Eff = the share of the most the group could have scored with that manager's own bench. Coaching scores can go negative, so it shows points against projection and how often the best-scoring coach on the roster was the one started.</p></div></div>
+            <div class="panel pg-panel pg-master" id="pg-master"></div>
             <div class="pg-grid">${GROUPS.map(table).join('')}</div>`;
+
+        // the master table: one column per started position (points and league rank), then the totals. Every starter counts
+        // once, under the player's own position; tied managers share a rank. A position nobody started that season shows a dash.
+        const POS = [['QB', 'Quarterback'], ['RB', 'Running back'], ['WR', 'Wide receiver'], ['TE', 'Tight end'], ['K', 'Kicker'], ['P', 'Punter'], ['D/ST', 'Defense / special teams'], ['HC', 'Head coach']];
+        const starters = rows.filter(r => r.slotPosition !== 'BE' && r.slotPosition !== 'IR');
+        const used = POS.map(([p]) => starters.some(r => r.position === p));
+        const sum = list => list.reduce((t, r) => t + (parseFloat(r.actualPoints) || 0), 0);
+        const master = owners.map(owner => {
+            const mine = starters.filter(r => r.owner === owner);
+            return { owner, fp: sum(mine), cls: POS.map(([p], i) => used[i] ? { fp: sum(mine.filter(r => r.position === p)) } : null) };
+        });
+        master.forEach(r => {
+            r.cls.forEach((c, i) => { if (c) c.rank = 1 + master.filter(x => x.cls[i].fp > c.fp + 0.005).length; });
+            const ranks = r.cls.filter(Boolean).map(c => c.rank);
+            r.tot = ranks.reduce((t, x) => t + x, 0); r.avg = r.tot / ranks.length;
+        });
+        master.sort((x, y) => x.tot - y.tot || y.fp - x.fp).forEach((r, i) => { r.pos = i + 1; });
+        const COLS = [['pos', '#', 'Overall place: lowest average rank first, ties broken by total points', r => r.pos, true],
+                      ...POS.map(([p, name], i) => [`c${i}`, p, `${name}: starters' points and league rank`, r => r.cls[i] ? r.cls[i].fp : 0]),
+                      ['fp', 'Total FP', 'Points from every started position', r => r.fp],
+                      ['avg', 'Avg Rank', 'Average of the position ranks', r => r.avg, true], ['tot', 'Total Rank', 'The position ranks added up: lower is better', r => r.tot, true]];
+        const mHost = document.getElementById('pg-master');
+        let sort = 'pos', up = true;
+        const drawMaster = () => {
+            const val = COLS.find(c => c[0] === sort)[3];
+            const list = [...master].sort((x, y) => (up ? 1 : -1) * (val(x) - val(y)) || x.pos - y.pos);
+            const th = ([k, label, tip]) => `<th class="num${sort === k ? ' on' : ''}" data-sort="${k}" data-tip="${esc(tip)}" aria-sort="${sort === k ? (up ? 'ascending' : 'descending') : 'none'}" tabindex="0"><span class="pg-th">${label}<i>${sort === k ? (up ? '▲' : '▼') : ''}</i></span></th>`;
+            // green for the top of the league, red for the bottom, clear in the middle
+            const shade = rank => { const t = owners.length > 1 ? 1 - 2 * (rank - 1) / (owners.length - 1) : 0;
+                                    return `background:color-mix(in srgb, var(--${t >= 0 ? 'win' : 'loss'}) ${Math.round(Math.abs(t) * 42)}%, transparent)`; };
+            mHost.innerHTML = `<div class="pg-head"><h3 class="panel-title">All Positions</h3></div>
+                <div class="table-scroll"><table class="data-table pg-table">${SITE.cols('4%', '13%', ...POS.map(() => '7.25%'), '8%', '8%', '9%')}
+                <thead><tr>${th(COLS[0])}<th>Manager</th>${COLS.slice(1).map(th).join('')}</tr></thead>
+                <tbody>${list.map(r => `<tr><td class="num"><b>${r.pos}</b></td>
+                    <td><span class="pg-mgr"><img src="${GT.logo(r.owner)}" alt="">${GT.managerLink(r.owner, season)}</span></td>
+                    ${r.cls.map(c => c ? `<td class="num"><span class="pg-cell"><b>${GT.pts(c.fp)}</b><span class="pg-rank" style="${shade(c.rank)}">${c.rank}</span></span></td>` : '<td class="num">-</td>').join('')}
+                    <td class="num pg-tot"><b>${GT.pts(r.fp)}</b></td><td class="num"><b>${r.avg.toFixed(1)}</b></td><td class="num"><b>${r.tot}</b></td></tr>`).join('')}</tbody></table></div>`;
+            mHost.querySelectorAll('th[data-sort]').forEach(h => {
+                const go = () => { const k = h.dataset.sort, x = mHost.querySelector('.table-scroll').scrollLeft;
+                                   if (k === sort) up = !up; else { sort = k; up = !!COLS.find(c => c[0] === k)[4]; }
+                                   drawMaster(); mHost.querySelector('.table-scroll').scrollLeft = x; mHost.querySelector(`th[data-sort="${k}"]`).focus({ preventScroll: true }); };
+                h.addEventListener('click', go);
+                h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+            });
+        };
+        drawMaster();
     }
 
     // the league against the Stream Team: the best lineup each week from free agents alone (regular season and playoffs)

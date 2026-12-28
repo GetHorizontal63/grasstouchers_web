@@ -1,4 +1,4 @@
-/* Player Compare: up to four players side by side.
+/* Player Compare: up to six players side by side.
    Look back      what they actually scored over a season (or a week range) or their careers: totals, per game, floor,
                   ceiling, boom / bust, head to head, cumulative points and scoring distributions.
    Rest of season for pickups and trades: each player's remaining NFL schedule, projected week by week from
@@ -11,8 +11,10 @@
     const { esc, url, param } = SITE;
     const content = document.getElementById('content');
     const b = await GT.load();
-    const MAX = 4;
-    const COLORS = ['#3b7a57', '#2e86de', '#e67e22', '#8e44ad'];
+    const MAX = 6;
+    const COLORS = ['#3b7a57', '#2e86de', '#e67e22', '#8e44ad', '#e84393', '#7f8c8d'];
+    // five or six players: "J. Smith-Njigba" in column heads and chart legends so all of them fit on one line
+    const short = p => st.ids.length > 4 && !['D/ST', 'HC'].includes(p.pos) ? p.name.replace(/^(\S)\S*\s+/, '$1. ') : p.name;
     const f1 = v => v == null || isNaN(v) ? '-' : GT.pts(v);
     const pc = v => v == null || isNaN(v) ? '-' : `${Math.round(v * 100)}%`;
     const q = (s, x) => { if (!s.length) return null; const i = (s.length - 1) * x, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
@@ -101,7 +103,8 @@
     window.addEventListener('resize', () => charts.forEach(c => c.resize()));
     const C = () => ({ ink: SITE.color('ink'), muted: SITE.color('muted'), grid: SITE.color('track'), line: SITE.color('line-strong'), win: SITE.color('win'), loss: SITE.color('loss') });
     const tipStyle = { backgroundColor: 'rgba(17,17,17,.92)', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 } };
-    const legend = c => ({ type: 'scroll', top: 0, left: 'center', textStyle: { color: c.muted, fontSize: 10 }, itemWidth: 10, itemHeight: 10 });
+    const legend = c => ({ type: 'scroll', top: 0, left: 'center', textStyle: { color: c.muted, fontSize: 10 }, itemWidth: 10, itemHeight: 10,
+                          formatter: n => { const id = st.ids.find(x => byId[x].name === n); return id == null ? n : short(byId[id]); } });
 
     // ---------------------------------------------------------------- chips (players chosen; sides in rest-of-season mode)
     function chips() {
@@ -113,7 +116,7 @@
                 ${st.mode === 'ros' ? `<span class="seg cmp-side" data-id="${id}" data-tip="Trade sides: put the players you would give up on one side and the ones you would get on the other. Totals compare the two.">
                     <button data-s="A" class="${st.side[id] !== 'B' ? 'on' : ''}">A</button><button data-s="B" class="${st.side[id] === 'B' ? 'on' : ''}">B</button></span>` : ''}
                 <button class="cmp-x" data-id="${id}" aria-label="Remove">×</button></div>`;
-        }).join('') + (st.ids.length < MAX ? `<div class="cmp-chip empty">${st.ids.length ? 'Add up to ' + (MAX - st.ids.length) + ' more' : 'Add two to four players to compare'}</div>` : '');
+        }).join('') + (st.ids.length < MAX ? `<div class="cmp-chip empty">${st.ids.length ? 'Add up to ' + (MAX - st.ids.length) + ' more' : 'Add two to six players to compare'}</div>` : '');
         document.querySelectorAll('.cmp-x').forEach(x => x.addEventListener('click', () => { st.ids = st.ids.filter(id => id !== Number(x.dataset.id)); render(); }));
         document.querySelectorAll('.cmp-side button').forEach(btn => btn.addEventListener('click', () => { st.side[Number(btn.closest('.cmp-side').dataset.id)] = btn.dataset.s; render(); }));
     }
@@ -163,7 +166,7 @@
         const common = [...new Set(shown.map(key))].filter(k => st.ids.every(id => shown.some(r => r.id === id && key(r) === k)));
         const top = Object.fromEntries(st.ids.map(id => [id, 0]));
         common.forEach(k => { const best = shown.filter(r => key(r) === k).sort((x, y) => y.pts - x.pts)[0]; top[best.id]++; });
-        const col = (100 - 22) / Math.max(1, players.length);
+        const col = (100 - 18) / Math.max(1, players.length);
         const rowsDef = [
             ['Games', p => p.n, v => v, 'Weeks with a recorded stat in this span.'],
             ['Total points', p => p.tot, f1, 'Fantasy points over the span (ESPN points, league scoring).'],
@@ -180,8 +183,8 @@
         const best = (fn, low) => { const vals = players.map(fn).filter(v => v != null); return vals.length ? (low ? Math.min(...vals) : Math.max(...vals)) : null; };
         out.innerHTML = `
             <div class="panel"><h3 class="panel-title" style="margin-bottom:12px">Side by Side</h3>
-                <div class="table-scroll"><table class="data-table" style="min-width:${260 + players.length * 150}px">${SITE.cols('22%', ...players.map(() => `${col}%`))}
-                <thead><tr><th>${esc(spanText)}</th>${players.map(p => `<th class="num" style="color:${COLORS[p.i]}">${esc(p.p.name)}</th>`).join('')}</tr></thead><tbody>
+                <div class="table-scroll"><table class="data-table" style="min-width:${180 + players.length * 150}px">${SITE.cols('18%', ...players.map(() => `${col}%`))}
+                <thead><tr><th>${esc(spanText)}</th>${players.map(p => `<th class="num" style="color:${COLORS[p.i]}" title="${esc(p.p.name)}">${esc(short(p.p))}</th>`).join('')}</tr></thead><tbody>
                 ${rowsDef.map(([name, fn, fmt, tip, low]) => { const bst = best(fn, low);
                     return `<tr><td data-tip="${esc(tip)}">${name}</td>${players.map(p => { const v = fn(p); return `<td class="num">${v != null && v === bst && players.length > 1 ? `<b>${fmt(v)}</b>` : fmt(v)}</td>`; }).join('')}</tr>`; }).join('')}
                 </tbody></table></div>
@@ -205,7 +208,7 @@
         const xs = Array.from({ length: 61 }, (_, i) => lo + (hi - lo) * i / 60);
         const kde = v => { if (v.length < 2) return xs.map(() => 0); const bw = Math.max(0.8, 1.06 * (sdOf(v) || 1) * Math.pow(v.length, -0.2));
                            return xs.map(x => +(v.reduce((t, s) => t + Math.exp(-0.5 * ((x - s) / bw) ** 2), 0) / (v.length * bw * Math.sqrt(2 * Math.PI)) * 100).toFixed(3)); };
-        mount('cmp-kde', { grid: { left: 40, right: 14, top: 30, bottom: 30 }, legend: legend(c), tooltip: { ...tipStyle, trigger: 'axis', valueFormatter: v => `${v.toFixed(2)}%` },
+        mount('cmp-kde', { grid: { left: 40, right: 14, top: players.length > 4 ? 52 : 30, bottom: 30 }, legend: players.length > 4 ? { ...legend(c), type: 'plain' } : legend(c), tooltip: { ...tipStyle, trigger: 'axis', valueFormatter: v => `${v.toFixed(2)}%` },
             xAxis: { type: 'value', min: lo, max: hi, axisLabel: { color: c.muted }, splitLine: { show: false } },
             yAxis: { type: 'value', axisLabel: { color: c.muted, formatter: v => `${v}%` }, splitLine: { lineStyle: { color: c.grid } } },
             series: players.map(p => ({ name: p.p.name, type: 'line', smooth: true, symbol: 'none', data: xs.map((x, k) => [x, kde(p.v)[k]]),
@@ -284,7 +287,7 @@
         const oppTip = (p, x) => x.bye ? `${p.p.name}: bye week` : `${p.p.name} ${x.home ? 'vs' : '@'} ${x.opp}: base ${f1(p.base)} × ${x.factor.toFixed(2)} = ${f1(x.pts)}. ${x.opp} allows ${Math.round(x.f * 100)}% of the league-average ${p.p.pos} points${x.vsN ? `; ${p.p.name} has averaged ${f1(x.vsAvg)} in ${x.vsN} game${x.vsN === 1 ? '' : 's'} against them` : ''}.`;
         const sosText = v => v == null ? '-' : v >= 1.08 ? 'Easy' : v <= 0.92 ? 'Hard' : 'Average';
         out.innerHTML = `
-            <div class="cmp-cards" style="grid-template-columns:repeat(${Math.max(2, players.length)},minmax(0,1fr))">${players.map(p => `
+            <div class="cmp-cards" style="grid-template-columns:repeat(${players.length > 4 ? 3 : Math.max(2, players.length)},minmax(0,1fr))">${players.map(p => `
                 <div class="cmp-card" style="--c:${COLORS[p.i]}">
                     <span>${esc(p.p.name)}${st.mode === 'ros' && sides.length > 1 ? ` · Side ${p.side}` : ''}</span>
                     <b data-tip="Projected fantasy points over weeks ${span[0]}-${span[span.length - 1]}: the sum of the weekly projections below.">${f1(p.total)}</b>
@@ -295,8 +298,8 @@
                 <div class="cmp-sides">${sides.map(x => `<div><span>Side ${x.s}</span><b>${f1(x.list.reduce((t, p) => t + p.total, 0))}</b><small>${x.list.map(p => esc(p.p.name)).join(', ')}</small></div>`).join('<em>vs</em>')}</div>
                 <p class="an-note">${(() => { const [a, c] = sides.map(x => x.list.reduce((t, p) => t + p.total, 0)); const d = a - c; return Math.abs(d) < 5 ? 'Close to even on projected points.' : `Side ${d > 0 ? 'A' : 'B'} projects ${f1(Math.abs(d))} more points over these weeks.`; })()}</p></div>` : ''}
             <div class="panel"><h3 class="panel-title" style="margin-bottom:12px" data-tip="Each cell: the opponent and the projected points. Hover a cell for how it was worked out.">Week by Week Projection</h3>
-                <div class="table-scroll"><table class="data-table" style="min-width:${200 + players.length * 160}px">${SITE.cols('14%', ...players.map(() => `${col}%`))}
-                <thead><tr><th>Week</th>${players.map(p => `<th class="num" style="color:${COLORS[p.i]}">${esc(p.p.name)}</th>`).join('')}</tr></thead><tbody>
+                <div class="table-scroll"><table class="data-table" style="min-width:${130 + players.length * 160}px">${SITE.cols('14%', ...players.map(() => `${col}%`))}
+                <thead><tr><th>Week</th>${players.map(p => `<th class="num" style="color:${COLORS[p.i]}" title="${esc(p.p.name)}">${esc(short(p.p))}</th>`).join('')}</tr></thead><tbody>
                 ${span.map(w => `<tr${w >= 14 && w <= 17 ? ' class="cmp-po"' : ''}><td>Week ${w}${w >= 14 && w <= 17 ? ' <span class="muted" data-tip="A fantasy playoff week (14-17).">· playoffs</span>' : ''}</td>
                     ${players.map(p => { const x = p.weeks.find(y => y.w === w); return `<td class="num" data-tip="${esc(oppTip(p, x))}">${oppCell(x)}</td>`; }).join('')}</tr>`).join('')}
                 <tr class="group"><td>Total</td>${players.map(p => `<td class="num">${f1(p.total)}</td>`).join('')}</tr></tbody></table></div></div>
