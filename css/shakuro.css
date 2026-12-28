@@ -3350,3 +3350,22 @@ a.tc-streak:hover{background:var(--hover)}
 .td-edges.td-over{z-index:3}
 .td-edges.td-over path{opacity:1}
 .td-edges.td-over path.casing{stroke:var(--bg);stroke-width:7;opacity:.9}
+
+/* player page: Scoring Clock (js/scoring-clock.js) */
+.sck-head{flex-wrap:nowrap}
+.sck-ctl{display:flex;gap:10px;margin-bottom:14px}
+.sck-ctl .select{width:120px}
+.sck-ctl .seg{flex:0 0 auto}
+.sck-ctl .sck-scale{margin-left:auto}
+.sck-ctl .seg button{padding:0 11px;white-space:nowrap}
+.sck-tiles{grid-template-columns:repeat(5,minmax(0,1fr))}
+.sck-tiles .stat-tile{height:196px;overflow:hidden}
+.sck-med{list-style:none;margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+.sck-med li{display:flex;justify-content:space-between;font-size:11px;line-height:19px;white-space:nowrap;color:var(--muted)}
+.sck-med b{color:var(--ink);font-variant-numeric:tabular-nums}
+.sck-tiles .stat-tile .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sck-unit{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sck-chart{height:360px}
+.sck-cum{height:300px}
+@media (max-width:1020px){ .sck-ctl{flex-wrap:wrap} .sck-ctl .sck-scale{margin-left:0} }
+@media (max-width:760px){ .sck-tiles{grid-template-columns:repeat(2,minmax(0,1fr))} .sck-tiles .stat-tile:last-child{grid-column:1/-1} .sck-scale{display:grid!important;grid-template-columns:repeat(4,1fr);width:100%;height:auto!important} .sck-ctl .sck-scale button{height:var(--ctl-h);padding:0} .sck-chart{height:300px} .sck-cum{height:260px} }

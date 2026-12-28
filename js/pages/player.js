@@ -87,6 +87,7 @@
                     ${cols.map(([, k]) => `<td class="num">${Math.round(x.tot[k] * 10) / 10}</td>`).join('')}
                     <td class="num"><b>${GT.pts(x.fp)}</b></td><td class="num">${GT.pts(x.fp / (x.list.length || 1))}</td></tr>`).join('')}
                 </tbody></table></div></div>
+            <section class="an-section" id="scoring-clock"></section>
             <section class="an-section" id="analytics"></section>
             <section class="an-section" id="field"></section>
             </div>`;
@@ -336,5 +337,5 @@
     }
 
     const drawn = ({ stats, highlights, achievements, 'game-history': gameHistory })[page]();
-    if (page === 'stats') Promise.resolve(drawn).then(() => { renderTimeline(); renderAnalytics(); renderField(); });   // after the page (and its #analytics slot) exists
+    if (page === 'stats') Promise.resolve(drawn).then(() => { renderTimeline(); SCLOCK.render(document.getElementById('scoring-clock'), id, p); renderAnalytics(); renderField(); });   // after the page (and its #analytics slot) exists
 })();
